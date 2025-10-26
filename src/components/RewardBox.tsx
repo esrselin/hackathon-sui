@@ -59,21 +59,55 @@ export default function RewardBox({ profileId, currentXP, onXPUpdate }: RewardBo
           { transaction },
           {
             onSuccess: async (result) => {
-              try {
-                const txDetails = await profileService.getClient().getTransactionBlock({
-                  digest: result.digest,
-                  options: {
-                    showObjectChanges: true,
-                    showEffects: true,
-                    showEvents: true,
+              console.log('✅ Transaction success:', result);
+              
+              // Fetch full transaction details with retry logic
+              const fetchWithRetry = async (retries = 5, delay = 1000) => {
+                for (let i = 0; i < retries; i++) {
+                  try {
+                    console.log(`🔄 Attempt ${i + 1}/${retries} to fetch transaction details...`);
+                    const txDetails = await profileService.getClient().getTransactionBlock({
+                      digest: result.digest,
+                      options: {
+                        showObjectChanges: true,
+                        showEffects: true,
+                        showEvents: true,
+                      }
+                    });
+                    
+                    // Check if we got events
+                    if (txDetails.events && txDetails.events.length > 0) {
+                      console.log('✅ Got events:', txDetails.events);
+                      return txDetails;
+                    } else {
+                      console.warn(`⚠️ No events yet on attempt ${i + 1}`);
+                    }
+                  } catch (error: any) {
+                    console.warn(`⚠️ Attempt ${i + 1} failed:`, error.message);
                   }
-                });
+                  
+                  // Wait before retry (except on last attempt)
+                  if (i < retries - 1) {
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                  }
+                }
+                
+                console.warn('⚠️ Could not fetch transaction details after retries. Using basic result.');
+                return result;
+              };
+
+              try {
+                const txDetails = await fetchWithRetry();
                 resolve(txDetails as any);
               } catch (error) {
+                console.warn('⚠️ Error in transaction details fetch, using basic result:', error);
                 resolve(result as any);
               }
             },
-            onError: (error) => reject(error)
+            onError: (error) => {
+              console.error('❌ Transaction error:', error);
+              reject(error);
+            }
           }
         );
       } catch (error) {
@@ -133,7 +167,13 @@ export default function RewardBox({ profileId, currentXP, onXPUpdate }: RewardBo
       }, 2000)
     } catch (error: any) {
       console.error('Error opening box:', error)
-      alert('Failed to open RewardBox: ' + error.message)
+      
+      // Check for daily limit error
+      if (error.message && error.message.includes('4')) {
+        alert('⏰ Daily Limit Reached!\n\nYou can only open one RewardBox per day.\nPlease come back in 24 hours! 🎁')
+      } else {
+        alert('Failed to open RewardBox: ' + error.message)
+      }
     } finally {
       setIsOpening(false)
     }

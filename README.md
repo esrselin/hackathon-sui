@@ -1,11 +1,11 @@
-# Sui LinkTree - Walrus Site Integration
+# SuiNova - Decentralized Social Profile Platform
 
-A decentralized LinkTree platform built on Sui blockchain with Walrus Site integration, featuring zkLogin authentication and sponsored transactions.
+A decentralized social profile platform built on Sui blockchain with Walrus Site integration, featuring zkLogin authentication and sponsored transactions.
 
 ## 🌟 Features
 
 ### ✅ Required Features
-- **On-chain LinkTree**: Decentralized profile storage on Sui blockchain
+- **On-chain Profiles**: Decentralized profile storage on Sui blockchain
 - **SuiNS Integration**: `.sui` domain redirection to Walrus Site objects
 - **Walrus Site**: Each profile can be converted to a full Walrus Site
 - **Slot NFT System**: NFT-based link slot expansion mechanism

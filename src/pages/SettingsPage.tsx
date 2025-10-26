@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useCurrentWallet, useSignAndExecuteTransaction } from '@mysten/dapp-kit'
 import { profileService } from '../services/profileService'
 import slotNFTService from '../services/slotNFTService'
+import { uploadImageToWalrus } from '../services/walrusService'
 import { 
   ArrowLeft, 
   User, 
@@ -12,9 +13,10 @@ import {
   Save, 
   X,
   Settings as SettingsIcon,
-  Share2,
   Star,
-  Sparkles
+  Sparkles,
+  Upload,
+  Image as ImageIcon
 } from 'lucide-react'
 
 interface LinkItem {
@@ -26,13 +28,6 @@ interface LinkItem {
   color?: string
 }
 
-interface SocialPlatform {
-  key: string
-  label: string
-  placeholder: string
-  icon: string
-  color: string
-}
 
 export default function SettingsPage() {
   const navigate = useNavigate()
@@ -69,16 +64,6 @@ export default function SettingsPage() {
     }
   ])
 
-  const [socialLinks, setSocialLinks] = useState({
-    twitter: '',
-    discord: '',
-    telegram: '',
-    github: '',
-    linkedin: '',
-    instagram: '',
-    youtube: '',
-    tiktok: ''
-  })
 
   const [showAddLink, setShowAddLink] = useState(false)
   const [newLink, setNewLink] = useState<LinkItem>({
@@ -95,6 +80,8 @@ export default function SettingsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isAddingLink, setIsAddingLink] = useState(false)
   const [isRemovingLink, setIsRemovingLink] = useState<string | null>(null)
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false)
+  const [isUploadingCover, setIsUploadingCover] = useState(false)
   
   // UI states
   const [error, setError] = useState<string | null>(null)
@@ -105,19 +92,95 @@ export default function SettingsPage() {
   const [nftStatus, setNftStatus] = useState<any>(null)
   const [isMintingNFT, setIsMintingNFT] = useState(false)
 
-  const socialPlatforms: SocialPlatform[] = [
-    { key: 'twitter', label: 'Twitter', placeholder: '@username', icon: '🐦', color: '#1DA1F2' },
-    { key: 'discord', label: 'Discord', placeholder: 'username#1234', icon: '💬', color: '#5865F2' },
-    { key: 'telegram', label: 'Telegram', placeholder: '@username', icon: '✈️', color: '#0088CC' },
-    { key: 'github', label: 'GitHub', placeholder: 'username', icon: '🐙', color: '#333333' },
-    { key: 'linkedin', label: 'LinkedIn', placeholder: 'username', icon: '💼', color: '#0077B5' },
-    { key: 'instagram', label: 'Instagram', placeholder: '@username', icon: '📷', color: '#E4405F' },
-    { key: 'youtube', label: 'YouTube', placeholder: 'Channel URL', icon: '📺', color: '#FF0000' },
-    { key: 'tiktok', label: 'TikTok', placeholder: '@username', icon: '🎵', color: '#000000' },
-  ]
 
   const linkIcons = ['🌐', '🔗', '📱', '💻', '🎨', '📚', '🎵', '🎮', '💰', '🚀', '⚡', '🔥']
   const linkColors = ['#D4AF37', '#FFD369', '#1B263B', '#6366F1', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6']
+
+  /**
+   * Handle avatar file upload
+   */
+  const handleAvatarUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      alert('❌ Lütfen bir resim dosyası seçin (JPG, PNG, GIF, WEBP)')
+      return
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      alert('❌ Resim boyutu 5MB\'dan küçük olmalı\n\nDosya boyutu: ' + (file.size / 1024 / 1024).toFixed(2) + ' MB')
+      return
+    }
+
+    setIsUploadingAvatar(true)
+    try {
+      console.log('📸 Uploading avatar...', {
+        name: file.name,
+        size: (file.size / 1024 / 1024).toFixed(2) + ' MB',
+        type: file.type
+      })
+      
+      const imageUrl = await uploadImageToWalrus(file)
+      setFormData(prev => ({ ...prev, avatar: imageUrl }))
+      
+      alert('✅ Profil fotoğrafı yüklendi!\n\nURL: ' + imageUrl)
+      console.log('✅ Avatar uploaded:', imageUrl)
+    } catch (error: any) {
+      console.error('❌ Avatar upload failed:', error)
+      const errorMsg = error.message || error.toString()
+      alert('❌ Profil fotoğrafı yüklenemedi!\n\nHata: ' + errorMsg + '\n\nLütfen:\n1. İnternet bağlantınızı kontrol edin\n2. Walrus servisinin çalıştığından emin olun\n3. Veya direkt URL girebilirsiniz')
+    } finally {
+      setIsUploadingAvatar(false)
+      // Reset file input
+      event.target.value = ''
+    }
+  }
+
+  /**
+   * Handle cover image file upload
+   */
+  const handleCoverUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      alert('❌ Lütfen bir resim dosyası seçin (JPG, PNG, GIF, WEBP)')
+      return
+    }
+
+    // Validate file size (max 10MB)
+    if (file.size > 10 * 1024 * 1024) {
+      alert('❌ Resim boyutu 10MB\'dan küçük olmalı\n\nDosya boyutu: ' + (file.size / 1024 / 1024).toFixed(2) + ' MB')
+      return
+    }
+
+    setIsUploadingCover(true)
+    try {
+      console.log('🖼️ Uploading cover image...', {
+        name: file.name,
+        size: (file.size / 1024 / 1024).toFixed(2) + ' MB',
+        type: file.type
+      })
+      
+      const imageUrl = await uploadImageToWalrus(file)
+      setFormData(prev => ({ ...prev, coverImage: imageUrl }))
+      
+      alert('✅ Kapak fotoğrafı yüklendi!\n\nURL: ' + imageUrl)
+      console.log('✅ Cover image uploaded:', imageUrl)
+    } catch (error: any) {
+      console.error('❌ Cover upload failed:', error)
+      const errorMsg = error.message || error.toString()
+      alert('❌ Kapak fotoğrafı yüklenemedi!\n\nHata: ' + errorMsg + '\n\nLütfen:\n1. İnternet bağlantınızı kontrol edin\n2. Walrus servisinin çalıştığından emin olun\n3. Veya direkt URL girebilirsiniz')
+    } finally {
+      setIsUploadingCover(false)
+      // Reset file input
+      event.target.value = ''
+    }
+  }
 
   useEffect(() => {
     if (!isConnected) {
@@ -209,16 +272,6 @@ export default function SettingsPage() {
           console.warn('Profile links is not an array:', profile.links)
           setLinks([])
         }
-        setSocialLinks({
-          twitter: profile.social_links.twitter || '',
-          discord: profile.social_links.discord || '',
-          telegram: profile.social_links.telegram || '',
-          github: profile.social_links.github || '',
-          linkedin: profile.social_links.linkedin || '',
-          instagram: profile.social_links.instagram || '',
-          youtube: profile.social_links.youtube || '',
-          tiktok: profile.social_links.tiktok || ''
-        })
       } else {
         setError('No profile found. Please create a profile first.')
       }
@@ -230,24 +283,6 @@ export default function SettingsPage() {
     }
   }
 
-  /**
-   * Update social links on blockchain
-   */
-  const updateSocialLinksOnBlockchain = async (): Promise<void> => {
-    const socialLinkUpdates = Object.entries(socialLinks)
-      .filter(([_, value]) => value.trim())
-      .map(([platform, value]) => ({ platform, value: value.trim() }))
-    
-    console.log(`📱 Updating ${socialLinkUpdates.length} social links...`)
-    
-    for (const { platform, value } of socialLinkUpdates) {
-      await profileService.setSocialLink({
-        profileId: profileId!,
-        platform,
-        value
-      }, executeTransaction)
-    }
-  }
 
   /**
    * Prepare custom fields for blockchain update
@@ -290,9 +325,6 @@ export default function SettingsPage() {
         cover_image_url: formData.coverImage.trim(),
         custom_fields: prepareCustomFields()
       }, executeTransaction)
-
-      // Update social links
-      await updateSocialLinksOnBlockchain()
       
       // Show success message immediately
       showSuccessMessage('Settings saved successfully!')
@@ -335,20 +367,37 @@ export default function SettingsPage() {
             onSuccess: async (result) => {
               console.log('✅ Transaction success:', result);
               
-              // Fetch full transaction details
-              try {
-                const txDetails = await profileService.getClient().getTransactionBlock({
-                  digest: result.digest,
-                  options: {
-                    showObjectChanges: true,
-                    showEffects: true,
-                    showEvents: true,
+              // Fetch full transaction details with retry logic
+              // Sometimes the transaction is not immediately indexed by the RPC node
+              const fetchWithRetry = async (retries = 3, delay = 1000) => {
+                for (let i = 0; i < retries; i++) {
+                  try {
+                    const txDetails = await profileService.getClient().getTransactionBlock({
+                      digest: result.digest,
+                      options: {
+                        showObjectChanges: true,
+                        showEffects: true,
+                        showEvents: true,
+                      }
+                    });
+                    return txDetails;
+                  } catch (error: any) {
+                    if (i === retries - 1) {
+                      console.warn('⚠️ Could not fetch transaction details after retries. Using basic result.');
+                      return result;
+                    }
+                    // Wait before retry
+                    await new Promise(resolve => setTimeout(resolve, delay));
                   }
-                });
-                
+                }
+                return result;
+              };
+              
+              try {
+                const txDetails = await fetchWithRetry();
                 resolve(txDetails as any);
               } catch (error) {
-                console.error('❌ Error fetching transaction details:', error);
+                console.warn('⚠️ Error in transaction details fetch, using basic result:', error);
                 resolve(result as any);
               }
             },
@@ -495,12 +544,6 @@ export default function SettingsPage() {
     }
   }
 
-  const updateSocialLink = (platform: string, value: string) => {
-    setSocialLinks(prev => ({
-      ...prev,
-      [platform]: value
-    }))
-  }
 
   if (!isConnected) {
     return null
@@ -603,25 +646,135 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#E5E5E5] mb-2">Avatar URL</label>
-              <input
-                type="url"
-                className="input"
-                value={formData.avatar}
-                onChange={(e) => setFormData(prev => ({ ...prev, avatar: e.target.value }))}
-                placeholder="https://example.com/avatar.jpg"
-              />
+              <label className="block text-sm font-medium text-[#E5E5E5] mb-2">
+                <ImageIcon className="w-4 h-4 inline mr-2" />
+                Avatar Image
+              </label>
+              <div className="space-y-3">
+                {/* Image Preview */}
+                {formData.avatar && (
+                  <div className="relative w-32 h-32 mx-auto rounded-lg overflow-hidden border-2 border-[#D4AF37]/30 bg-gradient-to-br from-[#1F1F23] to-[#1B263B]">
+                    <img 
+                      src={formData.avatar} 
+                      alt="Avatar preview" 
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none'
+                        const parent = e.currentTarget.parentElement
+                        if (parent && !parent.querySelector('.fallback-icon')) {
+                          const fallback = document.createElement('div')
+                          fallback.className = 'fallback-icon w-full h-full flex items-center justify-center text-4xl'
+                          fallback.textContent = '👤'
+                          parent.appendChild(fallback)
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+                
+                {/* File Upload */}
+                <div>
+                  <label className="btn-primary w-full flex items-center justify-center space-x-2 cursor-pointer">
+                    {isUploadingAvatar ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-[#0E0E10] border-t-transparent rounded-full animate-spin"></div>
+                        <span>Uploading...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4" />
+                        <span>Upload from Computer</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAvatarUpload}
+                      disabled={isUploadingAvatar}
+                      className="hidden"
+                    />
+                  </label>
+                  <p className="text-xs text-[#9CA3AF] mt-1 text-center">Max 5MB • JPG, PNG, GIF, WEBP</p>
+                </div>
+
+                {/* URL Input */}
+                <div className="flex items-center space-x-2">
+                  <span className="text-sm text-[#9CA3AF]">or</span>
+                </div>
+                <input
+                  type="url"
+                  className="input"
+                  value={formData.avatar}
+                  onChange={(e) => setFormData(prev => ({ ...prev, avatar: e.target.value }))}
+                  placeholder="Paste image URL"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#E5E5E5] mb-2">Cover Image URL</label>
-              <input
-                type="url"
-                className="input"
-                value={formData.coverImage}
-                onChange={(e) => setFormData(prev => ({ ...prev, coverImage: e.target.value }))}
-                placeholder="https://example.com/cover.jpg"
-              />
+              <label className="block text-sm font-medium text-[#E5E5E5] mb-2">
+                <ImageIcon className="w-4 h-4 inline mr-2" />
+                Cover Image
+              </label>
+              <div className="space-y-3">
+                {/* Image Preview */}
+                {formData.coverImage && (
+                  <div className="relative w-full h-32 rounded-lg overflow-hidden border-2 border-[#D4AF37]/30 bg-gradient-to-br from-[#1F1F23] to-[#1B263B]">
+                    <img 
+                      src={formData.coverImage} 
+                      alt="Cover preview" 
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none'
+                        const parent = e.currentTarget.parentElement
+                        if (parent && !parent.querySelector('.fallback-icon')) {
+                          const fallback = document.createElement('div')
+                          fallback.className = 'fallback-icon w-full h-full flex items-center justify-center text-4xl'
+                          fallback.textContent = '🖼️'
+                          parent.appendChild(fallback)
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+                
+                {/* File Upload */}
+                <div>
+                  <label className="btn-primary w-full flex items-center justify-center space-x-2 cursor-pointer">
+                    {isUploadingCover ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-[#0E0E10] border-t-transparent rounded-full animate-spin"></div>
+                        <span>Uploading...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4" />
+                        <span>Upload from Computer</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleCoverUpload}
+                      disabled={isUploadingCover}
+                      className="hidden"
+                    />
+                  </label>
+                  <p className="text-xs text-[#9CA3AF] mt-1 text-center">Max 10MB • JPG, PNG, GIF, WEBP</p>
+                </div>
+
+                {/* URL Input */}
+                <div className="flex items-center space-x-2">
+                  <span className="text-sm text-[#9CA3AF]">or</span>
+                </div>
+                <input
+                  type="url"
+                  className="input"
+                  value={formData.coverImage}
+                  onChange={(e) => setFormData(prev => ({ ...prev, coverImage: e.target.value }))}
+                  placeholder="Paste image URL"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -725,33 +878,6 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Social Links */}
-        <div className="card p-6 mb-6">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="w-8 h-8 bg-gradient-to-r from-[#FFD369] to-[#1B263B] rounded-full flex items-center justify-center">
-              <Share2 className="w-4 h-4 text-[#E5E5E5]" />
-            </div>
-            <h2 className="text-xl font-semibold text-[#E5E5E5]">Social Links</h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {socialPlatforms.map((platform) => (
-              <div key={platform.key}>
-                <label className="block text-sm font-medium text-[#E5E5E5] mb-2">
-                  <span className="mr-2">{platform.icon}</span>
-                  {platform.label}
-                </label>
-                <input
-                  type="text"
-                  className="input"
-                  placeholder={platform.placeholder}
-                  value={socialLinks[platform.key as keyof typeof socialLinks]}
-                  onChange={(e) => updateSocialLink(platform.key, e.target.value)}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
 
         {/* Action Buttons */}
         <div className="flex justify-between">

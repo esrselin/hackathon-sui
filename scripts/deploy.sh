@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# Walrus LinkTree Deployment Script
+# SuiNova Deployment Script
 # This script helps deploy the application to Walrus Sites
 
 set -e
 
-echo "🚀 Starting Walrus LinkTree deployment..."
+echo "🚀 Starting SuiNova deployment..."
 
 # Check if required tools are installed
 if ! command -v npm &> /dev/null; then

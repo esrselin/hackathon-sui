@@ -1,8 +1,8 @@
 module suinova::profile {
     use std::string::{Self, String};
+    use std::vector;
 
-    
-
+    use sui::address;
     use sui::event;
     use sui::table::{Self, Table};
 
@@ -11,6 +11,7 @@ module suinova::profile {
     const ENotOwner: u64 = 0;
     const EInvalidUrl: u64 = 2;
     const ELinkLimitExceeded: u64 = 3;
+    const EDailyLimitReached: u64 = 4;
 
     // ===== STRUCTS =====
 
@@ -27,6 +28,7 @@ module suinova::profile {
         custom_fields: Table<String, String>,
         stats: ProfileStats,
         xp: u64, // Total XP earned from reward boxes
+        last_box_opened_at: u64, // Timestamp of last opened box (for daily limit)
         is_verified: bool,
         is_live: bool,
         created_at: u64,
@@ -161,7 +163,7 @@ module suinova::profile {
 
     /// Create a new SuiNova profile
     #[allow(lint(self_transfer))]
-    public fun create_profile(
+    public entry fun create_profile(
         name: String,
         bio: String,
         avatar_url: String,
@@ -190,6 +192,7 @@ module suinova::profile {
                 last_viewed_at: 0,
             },
             xp: 0, // Start with 0 XP
+            last_box_opened_at: 0, // No box opened yet
             is_verified: false,
             is_live: true,
             created_at: tx_context::epoch_timestamp_ms(ctx),
@@ -219,7 +222,7 @@ module suinova::profile {
     // ===== PROFILE MANAGEMENT =====
 
     /// Update basic profile information
-    public fun update_profile_info(
+    public entry fun update_profile_info(
         _cap: &mut ProfileCap,
         profile: &mut Profile,
         name: String,
@@ -246,7 +249,7 @@ module suinova::profile {
     }
 
     /// Add a new link to the profile
-    public fun add_link(
+    public entry fun add_link(
         _cap: &mut ProfileCap,
         profile: &mut Profile,
         title: String,
@@ -312,7 +315,7 @@ module suinova::profile {
     }
 
     /// Update an existing link
-    public fun update_link(
+    public entry fun update_link(
         _cap: &mut ProfileCap,
         profile: &mut Profile,
         link_id: u64,
@@ -338,7 +341,7 @@ module suinova::profile {
     }
 
     /// Remove a link from the profile
-    public fun remove_link(
+    public entry fun remove_link(
         _cap: &mut ProfileCap,
         profile: &mut Profile,
         link_id: u64,
@@ -352,7 +355,7 @@ module suinova::profile {
     }
 
     /// Add or update social media link
-    public fun set_social_link(
+    public entry fun set_social_link(
         _cap: &mut ProfileCap,
         profile: &mut Profile,
         platform: String,
@@ -375,7 +378,7 @@ module suinova::profile {
     }
 
     /// Remove social media link
-    public fun remove_social_link(
+    public entry fun remove_social_link(
         _cap: &mut ProfileCap,
         profile: &mut Profile,
         platform: String,
@@ -397,7 +400,7 @@ module suinova::profile {
     }
 
     /// Add or update custom field
-    public fun set_custom_field(
+    public entry fun set_custom_field(
         _cap: &mut ProfileCap,
         profile: &mut Profile,
         field_name: String,
@@ -412,7 +415,7 @@ module suinova::profile {
     }
 
     /// Remove custom field
-    public fun remove_custom_field(
+    public entry fun remove_custom_field(
         _cap: &mut ProfileCap,
         profile: &mut Profile,
         field_name: String,
@@ -428,7 +431,7 @@ module suinova::profile {
     // ===== STATS & ANALYTICS =====
 
     /// Record a profile view
-    public fun record_view(
+    public entry fun record_view(
         profile: &mut Profile,
         ctx: &mut TxContext
     ) {
@@ -443,7 +446,7 @@ module suinova::profile {
     }
 
     /// Record a link click
-    public fun record_link_click(
+    public entry fun record_link_click(
         profile: &mut Profile,
         link_id: u64,
         _ctx: &mut TxContext
@@ -661,7 +664,7 @@ module suinova::profile {
     /// Mint a new SlotNFT - Allows unlimited link additions
     /// In production, this should have payment logic or whitelist
     #[allow(lint(self_transfer))]
-    public fun mint_slot_nft(
+    public entry fun mint_slot_nft(
         ctx: &mut TxContext
     ) {
         let sender = tx_context::sender(ctx);
@@ -707,26 +710,39 @@ module suinova::profile {
     /// Mint a new RewardBox NFT
     /// User can open it to claim random XP or prizes
     #[allow(lint(self_transfer))]
-    public fun mint_reward_box(
+    public entry fun mint_reward_box(
         ctx: &mut TxContext
     ) {
         let sender = tx_context::sender(ctx);
         let timestamp = tx_context::epoch_timestamp_ms(ctx);
+        let epoch = tx_context::epoch(ctx);
         
-        // Generate pseudo-random XP reward (0-100)
-        // Using timestamp and sender address for randomness
-        let random_seed = timestamp % 100;
-        let xp_reward = generate_xp_reward(random_seed);
-        
-        let box = RewardBox {
+        // Create box first to get unique object ID
+        let mut box = RewardBox {
             id: object::new(ctx),
             owner: sender,
             is_opened: false,
-            xp_reward,
+            xp_reward: 0, // Will be set below
             minted_at: timestamp,
         };
-
+        
         let box_id = object::uid_to_inner(&box.id);
+        
+        // Generate pseudo-random XP reward using unique object ID
+        // Object ID is unique per box, providing true randomness
+        let id_bytes = object::id_to_bytes(&box_id);
+        let id_sum = bytes_sum(&id_bytes);
+        
+        // Combine multiple entropy sources
+        let addr_bytes = address::to_bytes(sender);
+        let addr_sum = bytes_sum(&addr_bytes);
+        
+        // Create a more random seed using object ID, timestamp, epoch, and address
+        let random_seed = ((id_sum * 7919 + timestamp * 6571 + epoch * 4993 + addr_sum * 3571) % 997);
+        let xp_reward = generate_xp_reward(random_seed);
+        
+        // Update xp_reward
+        box.xp_reward = xp_reward;
 
         // Emit event
         event::emit(RewardBoxMinted {
@@ -742,7 +758,7 @@ module suinova::profile {
     /// Open a RewardBox and claim rewards
     /// Adds XP to user's profile and has a small chance to mint SlotNFT
     #[allow(lint(self_transfer))]
-    public fun open_reward_box(
+    public entry fun open_reward_box(
         box: RewardBox,
         profile: &mut Profile,
         ctx: &mut TxContext
@@ -753,12 +769,21 @@ module suinova::profile {
         let sender = tx_context::sender(ctx);
         assert!(sender == profile.owner, ENotOwner);
         
+        let timestamp = tx_context::epoch_timestamp_ms(ctx);
+        
+        // Check daily limit: 24 hours = 86400000 milliseconds
+        let one_day_ms: u64 = 86400000;
+        if (profile.last_box_opened_at > 0) {
+            let time_since_last_open = timestamp - profile.last_box_opened_at;
+            assert!(time_since_last_open >= one_day_ms, EDailyLimitReached);
+        };
+        
         let box_id = object::uid_to_inner(&box.id);
         let xp_earned = box.xp_reward;
-        let timestamp = tx_context::epoch_timestamp_ms(ctx);
         
         // Add XP to profile
         profile.xp = profile.xp + xp_earned;
+        profile.last_box_opened_at = timestamp; // Update last opened time
         profile.updated_at = timestamp;
         
         // Emit reward opened event
@@ -801,19 +826,38 @@ module suinova::profile {
 
     /// Helper function to generate XP reward based on random seed
     /// Distribution: 70% low (0-30), 25% medium (31-70), 5% high (71-100)
+    /// Helper function to sum bytes for randomness
+    fun bytes_sum(bytes: &vector<u8>): u64 {
+        let mut sum: u64 = 0;
+        let mut i = 0;
+        let len = vector::length(bytes);
+        
+        while (i < len) {
+            sum = sum + (*vector::borrow(bytes, i) as u64);
+            i = i + 1;
+        };
+        
+        sum
+    }
+    
     fun generate_xp_reward(seed: u64): u64 {
-        let roll = seed % 100;
+        // Ensure seed is in valid range
+        let normalized_seed = seed % 1000;
+        let roll = normalized_seed % 100;
         
         if (roll < 70) {
-            // 70% chance: Low reward (0-30 XP)
-            (seed % 31)
+            // 70% chance: Low reward (10-30 XP)
+            let bonus = normalized_seed % 21;
+            10 + bonus
         } else if (roll < 95) {
             // 25% chance: Medium reward (31-70 XP)
-            31 + (seed % 40)
+            let bonus = normalized_seed % 40;
+            31 + bonus
         } else {
             // 5% chance: High reward (71-100 XP)
             // Also triggers SlotNFT reward!
-            71 + (seed % 30)
+            let bonus = normalized_seed % 30;
+            71 + bonus
         }
     }
 

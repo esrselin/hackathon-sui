@@ -1,12 +1,12 @@
 {
   "site_name": "SuiNova",
   "object_id": "0x27db92f8d751ec4a629871313ebf4f0279fccca7d56e3de75a2a8220e5918e11",
-  "description": "Decentralized LinkTree built on Sui blockchain with dynamic fields support",
+  "description": "Decentralized social profile platform built on Sui blockchain with dynamic fields support",
   "version": "1.0.0",
-  "author": "Walrus LinkTree Team",
+  "author": "SuiNova Team",
   "license": "MIT",
-  "repository": "https://github.com/your-username/walrus-linktree",
-  "keywords": ["sui", "blockchain", "linktree", "web3", "walrus", "dapp"],
+  "repository": "https://github.com/your-username/suinova",
+  "keywords": ["sui", "blockchain", "profile", "web3", "walrus", "dapp", "social"],
   "features": [
     "Wallet Integration",
     "Dynamic Fields",

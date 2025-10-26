@@ -1,4 +1,4 @@
-import { ExternalLink, Copy, Share2, Twitter, Github, Linkedin, Instagram, Youtube, MessageCircle, Send, Eye, Zap, Globe, Shield, Star, TrendingUp, Users, Clock, MapPin, Briefcase, Award } from 'lucide-react'
+import { ExternalLink, Copy, Share2, Twitter, Github, Linkedin, Instagram, Youtube, MessageCircle, Send, Eye, Zap, Globe, Shield, Star, TrendingUp, Users, Clock } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { profileService } from '../services/profileService'
@@ -547,24 +547,6 @@ export default function ProfilePage() {
               />
             )}
 
-            {/* Web3 Assets */}
-            <div className="card p-4">
-              <h3 className="text-sm font-semibold text-[#E5E5E5] mb-3 flex items-center">
-                <Globe className="w-4 h-4 mr-2 text-[#D4AF37]" />
-                Web3 Assets
-              </h3>
-              <div className="flex flex-wrap gap-2">
-                {profile.stats.tokens.map((token, index) => (
-                  <span
-                    key={index}
-                    className="px-3 py-1 text-xs font-medium bg-gradient-to-r from-[#D4AF37]/20 to-[#FFD369]/20 text-[#D4AF37] rounded-full border border-[#D4AF37]/30"
-                  >
-                    {token}
-                  </span>
-                ))}
-              </div>
-            </div>
-
             {/* Social Links */}
             {Object.entries(profile.socialLinks).some(([_, value]) => value) && (
               <div className="card p-4">
@@ -595,42 +577,6 @@ export default function ProfilePage() {
                       >
                         <Icon className="w-5 h-5 text-[#9CA3AF] group-hover:text-[#D4AF37] transition-colors" />
                       </a>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* About */}
-            {Object.keys(profile.customFields).length > 0 && (
-              <div className="card p-4">
-                <h3 className="text-sm font-semibold text-[#E5E5E5] mb-3 flex items-center">
-                  <Briefcase className="w-4 h-4 mr-2 text-[#FFD369]" />
-                  About
-                </h3>
-                <div className="space-y-2">
-                  {Object.entries(profile.customFields).map(([key, value]) => {
-                    if (key === 'verified') return null
-                    const iconMap: { [key: string]: any } = {
-                      location: MapPin,
-                      website: Globe,
-                      skills: Award,
-                      experience: TrendingUp
-                    }
-                    const Icon = iconMap[key] || Briefcase
-                    
-                    return (
-                      <div key={key} className="flex items-center space-x-3 p-2 rounded-lg bg-[#1F1F23]/30 hover:bg-[#1F1F23]/50 transition-colors">
-                        <div className="w-8 h-8 rounded-full bg-[#D4AF37]/20 flex items-center justify-center flex-shrink-0">
-                          <Icon className="w-4 h-4 text-[#D4AF37]" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-xs font-medium text-[#E5E5E5] capitalize mb-1">
-                            {key.replace(/([A-Z])/g, ' $1').trim()}
-                          </div>
-                          <div className="text-xs text-[#9CA3AF] truncate">{value}</div>
-                        </div>
-                      </div>
                     )
                   })}
                 </div>

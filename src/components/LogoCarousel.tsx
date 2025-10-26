@@ -6,121 +6,127 @@ interface LogoItem {
 }
 
 export default function LogoCarousel() {
-  // Clean list of link3.to projects with reliable icons
+  // DeFi Coins & Tokens with emoji fallbacks
   const logos: LogoItem[] = [
     { 
-      name: 'Mocaverse', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/moca',
-      isImage: true
+      name: 'SUI', 
+      logo: '💧', 
+      url: 'https://sui.io',
+      isImage: false
     },
     { 
-      name: 'Orderly Network', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/orderlynetwork',
-      isImage: true
+      name: 'Bitcoin', 
+      logo: '₿', 
+      url: 'https://bitcoin.org',
+      isImage: false
     },
     { 
-      name: '1inch', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/1inch',
-      isImage: true
+      name: 'Ethereum', 
+      logo: '⟠', 
+      url: 'https://ethereum.org',
+      isImage: false
     },
     { 
-      name: 'Ultiverse', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/ultiversedao',
-      isImage: true
+      name: 'USDC', 
+      logo: '💵', 
+      url: 'https://www.circle.com/usdc',
+      isImage: false
     },
     { 
-      name: 'Hybrid Protocol', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/hybridprotocol',
-      isImage: true
+      name: 'USDT', 
+      logo: '💰', 
+      url: 'https://tether.to',
+      isImage: false
     },
     { 
-      name: 'Swisstronik', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/swisstronik',
-      isImage: true
+      name: 'Uniswap', 
+      logo: '🦄', 
+      url: 'https://uniswap.org',
+      isImage: false
     },
     { 
-      name: 'Particle Network', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/particle',
-      isImage: true
+      name: 'Chainlink', 
+      logo: '🔗', 
+      url: 'https://chain.link',
+      isImage: false
     },
     { 
-      name: 'Polyhedra Network', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/polyhedrazk',
-      isImage: true
+      name: 'Aave', 
+      logo: '👻', 
+      url: 'https://aave.com',
+      isImage: false
     },
     { 
-      name: 'Animoca Brands', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/animocabrands',
-      isImage: true
+      name: 'Compound', 
+      logo: '🏛️', 
+      url: 'https://compound.finance',
+      isImage: false
     },
     { 
-      name: 'Tabi', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/treasureland',
-      isImage: true
+      name: 'MakerDAO', 
+      logo: '🏦', 
+      url: 'https://makerdao.com',
+      isImage: false
+    },
+    { 
+      name: 'Curve', 
+      logo: '📈', 
+      url: 'https://curve.fi',
+      isImage: false
+    },
+    { 
+      name: 'Lido', 
+      logo: '🔱', 
+      url: 'https://lido.fi',
+      isImage: false
+    },
+    { 
+      name: 'Polygon', 
+      logo: '🟣', 
+      url: 'https://polygon.technology',
+      isImage: false
+    },
+    { 
+      name: 'Avalanche', 
+      logo: '🔴', 
+      url: 'https://avax.network',
+      isImage: false
+    },
+    { 
+      name: 'Solana', 
+      logo: '◎', 
+      url: 'https://solana.com',
+      isImage: false
+    },
+    { 
+      name: 'Cosmos', 
+      logo: '⚛️', 
+      url: 'https://cosmos.network',
+      isImage: false
     },
     { 
       name: 'PancakeSwap', 
-      logo: 'https://pancakeswap.finance/favicon.ico', 
-      url: 'https://link3.to/pancakeswap',
-      isImage: true
+      logo: '🥞', 
+      url: 'https://pancakeswap.finance',
+      isImage: false
     },
     { 
-      name: 'Galxe', 
-      logo: 'https://galxe.com/favicon.ico', 
-      url: 'https://link3.to/gal',
-      isImage: true
+      name: 'Arbitrum', 
+      logo: '🔷', 
+      url: 'https://arbitrum.io',
+      isImage: false
     },
     { 
-      name: 'RootData', 
-      logo: 'https://rootdata.com/favicon.ico', 
-      url: 'https://link3.to/rootdata',
-      isImage: true
+      name: 'Optimism', 
+      logo: '🔴', 
+      url: 'https://optimism.io',
+      isImage: false
     },
     { 
-      name: 'OKX Web3', 
-      logo: 'https://okx.com/favicon.ico', 
-      url: 'https://link3.to/okxweb3',
-      isImage: true
-    },
-    { 
-      name: 'Bitget Wallet', 
-      logo: 'https://web3.bitget.com/favicon.ico', 
-      url: 'https://link3.to/bitgetwalletos',
-      isImage: true
-    },
-    { 
-      name: 'Mitosis', 
-      logo: 'https://mitosis.org/favicon.ico', 
-      url: 'https://link3.to/mitosisorg',
-      isImage: true
-    },
-    { 
-      name: 'Islamic Coin', 
-      logo: 'https://islamiccoin.net/favicon.ico', 
-      url: 'https://link3.to/islamic_coin',
-      isImage: true
-    },
-    { 
-      name: 'ZetaChain', 
-      logo: 'https://zetachain.com/favicon.ico', 
-      url: 'https://link3.to/zetachain',
-      isImage: true
-    },
-    { 
-      name: 'ChainGPT', 
-      logo: 'https://link3.to/favicon.ico', 
-      url: 'https://link3.to/chaingptai',
-      isImage: true
+      name: 'The Graph', 
+      logo: '📊', 
+      url: 'https://thegraph.com',
+      isImage: false
     }
   ]
 

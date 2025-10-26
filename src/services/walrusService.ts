@@ -155,11 +155,58 @@ export async function batchReadFromWalrus(blobIds: string[]): Promise<(LinkMetad
   return metadataList;
 }
 
+/**
+ * Upload image file to Walrus
+ * @param file Image file to upload
+ * @returns Walrus URL for the uploaded image
+ */
+export async function uploadImageToWalrus(file: File): Promise<string> {
+  try {
+    console.log('🖼️ Uploading image to Walrus:', file.name);
+    console.log('📍 Publisher URL:', WALRUS_PUBLISHER_URL);
+    
+    // Upload image to Walrus publisher
+    const response = await fetch(`${WALRUS_PUBLISHER_URL}/v1/store`, {
+      method: 'PUT',
+      body: file,
+      headers: {
+        'Content-Type': file.type,
+      },
+    });
+
+    console.log('📥 Response status:', response.status, response.statusText);
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => response.statusText);
+      console.error('❌ Walrus error response:', errorText);
+      throw new Error(`Walrus yükleme başarısız (${response.status}): ${errorText}`);
+    }
+
+    const result: WalrusUploadResponse = await response.json();
+    const imageUrl = `${WALRUS_AGGREGATOR_URL}/v1/${result.blobId}`;
+    
+    console.log('✅ Image uploaded to Walrus:', imageUrl);
+    console.log('📦 Blob ID:', result.blobId);
+    
+    return imageUrl;
+  } catch (error: any) {
+    console.error('❌ Error uploading image to Walrus:', error);
+    
+    // Better error messages
+    if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
+      throw new Error('Walrus servisine bağlanılamadı. İnternet bağlantınızı kontrol edin.');
+    }
+    
+    throw error;
+  }
+}
+
 export default {
   saveToWalrus,
   readFromWalrus,
   checkWalrusHealth,
   batchSaveToWalrus,
   batchReadFromWalrus,
+  uploadImageToWalrus,
 };
 

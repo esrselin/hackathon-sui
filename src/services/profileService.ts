@@ -118,13 +118,23 @@ class ProfileService {
     console.log('🔍 Profile params:', params);
     console.log('🔍 User address:', userAddress);
     
+    // Normalize string parameters
+    const normalizedParams = {
+      name: (params.name || '').trim() || 'Anonymous',
+      bio: (params.bio || '').trim() || '-',
+      avatar_url: (params.avatar_url || '').trim() || '-',
+      cover_image_url: (params.cover_image_url || '').trim() || '-'
+    };
+    
+    console.log('🔍 Normalized params:', normalizedParams);
+    
     txb.moveCall({
       target: `${this.packageId}::profile::create_profile`,
       arguments: [
-        txb.pure.string(params.name),
-        txb.pure.string(params.bio),
-        txb.pure.string(params.avatar_url),
-        txb.pure.string(params.cover_image_url),
+        txb.pure.string(normalizedParams.name),
+        txb.pure.string(normalizedParams.bio),
+        txb.pure.string(normalizedParams.avatar_url),
+        txb.pure.string(normalizedParams.cover_image_url),
       ],
     });
 
@@ -204,15 +214,23 @@ class ProfileService {
       throw new Error('Profile capability ID not found');
     }
     
+    // Normalize string parameters
+    const normalizedParams = {
+      name: (params.name || '').trim() || 'Anonymous',
+      bio: (params.bio || '').trim() || '-',
+      avatar_url: (params.avatar_url || '').trim() || '-',
+      cover_image_url: (params.cover_image_url || '').trim() || '-'
+    };
+    
     txb.moveCall({
       target: `${this.packageId}::profile::update_profile_info`,
       arguments: [
         txb.object(capId), // ProfileCap
         txb.object(params.profileId), // Profile
-        txb.pure.string(params.name || ''),
-        txb.pure.string(params.bio || ''),
-        txb.pure.string(params.avatar_url || ''),
-        txb.pure.string(params.cover_image_url || ''),
+        txb.pure.string(normalizedParams.name),
+        txb.pure.string(normalizedParams.bio),
+        txb.pure.string(normalizedParams.avatar_url),
+        txb.pure.string(normalizedParams.cover_image_url),
       ],
     });
 
@@ -265,6 +283,7 @@ class ProfileService {
       });
       
       console.log('🔍 Dynamic fields found:', dynamicFields.data.length);
+      console.log('🔍 Dynamic fields raw:', JSON.stringify(dynamicFields.data, null, 2));
       
       const links: any[] = [];
       
@@ -278,30 +297,37 @@ class ProfileService {
             name: field.name,
           });
           
-          console.log('🔍 Field object:', JSON.stringify(fieldObject, null, 2));
+          console.log('🔍 Field object raw:', JSON.stringify(fieldObject, null, 2));
           
           const fieldData = (fieldObject.data as any)?.content?.fields;
           if (fieldData) {
-            // The value is the Link struct
+            // The value is the Link struct - in Sui, table values are stored in the 'value' field
             const linkData = fieldData.value?.fields || fieldData.value || fieldData;
-            console.log('🔍 Link data:', linkData);
+            console.log('🔍 Link data extracted:', linkData);
             
-            links.push({
-              id: linkData.id || 0,
+            // Make sure we're parsing all fields correctly
+            const link = {
+              id: typeof linkData.id === 'string' ? parseInt(linkData.id) : (linkData.id || 0),
               title: linkData.title || '',
               url: linkData.url || '',
               description: linkData.description || '',
               icon: linkData.icon || '🌐',
               color: linkData.color || '#D4AF37',
-              click_count: linkData.click_count || 0
-            });
+              click_count: typeof linkData.click_count === 'string' ? parseInt(linkData.click_count) : (linkData.click_count || 0),
+              created_at: typeof linkData.created_at === 'string' ? parseInt(linkData.created_at) : (linkData.created_at || 0)
+            };
+            
+            console.log('🔍 Parsed link:', link);
+            links.push(link);
           }
         } catch (error) {
           console.error('🔍 Error fetching dynamic field:', error);
+          console.error('🔍 Error details:', error);
         }
       }
       
       console.log('🔍 Final fetched links:', links);
+      console.log('🔍 Total links count:', links.length);
       return links;
     } catch (error) {
       console.error('🔍 Error fetching links:', error);
@@ -357,7 +383,17 @@ class ProfileService {
   ): Promise<SuiTransactionBlockResponse> {
     const txb = new TransactionBlock();
     
-    console.log('Adding link with params:', params);
+    // Normalize all string parameters to ensure no empty values
+    const normalizedParams = {
+      ...params,
+      title: (params.title || '').trim() || 'Untitled',
+      url: (params.url || '').trim() || 'https://example.com',
+      description: (params.description || '').trim() || '-',
+      icon: (params.icon || '').trim() || '🌐',
+      color: (params.color || '').trim() || '#D4AF37'
+    };
+    
+    console.log('Adding link with normalized params:', normalizedParams);
     
     // Get the capability object ID
     const profile = await this.getProfile(params.profileId);
@@ -395,11 +431,11 @@ class ProfileService {
       arguments: [
         txb.object(capId), // ProfileCap
         txb.object(params.profileId), // Profile
-        txb.pure.string(params.title),
-        txb.pure.string(params.url),
-        txb.pure.string(params.description || ''),
-        txb.pure.string(params.icon || '🌐'),
-        txb.pure.string(params.color || '#D4AF37'),
+        txb.pure.string(normalizedParams.title),
+        txb.pure.string(normalizedParams.url),
+        txb.pure.string(normalizedParams.description),
+        txb.pure.string(normalizedParams.icon),
+        txb.pure.string(normalizedParams.color),
       ],
     });
 
@@ -420,16 +456,26 @@ class ProfileService {
   ): Promise<SuiTransactionBlockResponse> {
     const txb = new TransactionBlock();
     
+    // Normalize all string parameters
+    const normalizedParams = {
+      ...params,
+      title: (params.title || '').trim() || 'Untitled',
+      url: (params.url || '').trim() || 'https://example.com',
+      description: (params.description || '').trim() || '-',
+      icon: (params.icon || '').trim() || '🌐',
+      color: (params.color || '').trim() || '#D4AF37'
+    };
+    
     txb.moveCall({
       target: `${this.packageId}::profile::update_link`,
       arguments: [
         txb.object(params.profileId),
         txb.pure.u64(params.linkId),
-        txb.pure.string(params.title || ''),
-        txb.pure.string(params.url || ''),
-        txb.pure.string(params.description || ''),
-        txb.pure.string(params.icon || '🌐'),
-        txb.pure.string(params.color || '#D4AF37'),
+        txb.pure.string(normalizedParams.title),
+        txb.pure.string(normalizedParams.url),
+        txb.pure.string(normalizedParams.description),
+        txb.pure.string(normalizedParams.icon),
+        txb.pure.string(normalizedParams.color),
       ],
     });
 

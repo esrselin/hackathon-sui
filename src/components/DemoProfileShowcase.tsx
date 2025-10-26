@@ -113,7 +113,7 @@ export default function DemoProfileShowcase() {
             <Sparkles className="w-6 h-6 text-[#D4AF37]" />
           </div>
           <p className="text-[#9CA3AF] max-w-2xl mx-auto">
-            See how real Web3 creators are using Sui LinkTree to showcase their digital identity
+            See how real Web3 creators are using SuiNova to showcase their digital identity
           </p>
         </div>
 

@@ -1,6 +1,6 @@
-# Walrus LinkTree Deployment Guide
+# SuiNova Deployment Guide
 
-This guide will help you deploy your Walrus LinkTree application to Walrus Sites and configure SuiNS integration.
+This guide will help you deploy your SuiNova application to Walrus Sites and configure SuiNS integration.
 
 ## Prerequisites
 

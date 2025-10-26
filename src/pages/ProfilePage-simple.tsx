@@ -176,7 +176,7 @@ export default function ProfilePage() {
       {/* Footer */}
       <div className="text-center mt-8 pt-6 border-t border-gray-200">
         <p className="text-xs text-gray-500">
-          Powered by <span className="font-semibold">Walrus LinkTree</span>
+          Powered by <span className="font-semibold">SuiNova</span>
         </p>
         <p className="text-xs text-gray-400 mt-1">
           Built on Sui Blockchain

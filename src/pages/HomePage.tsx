@@ -21,8 +21,9 @@ export default function HomePage() {
             <span className="block gradient-text">Your Web3 Identity</span>
           </h1>
           <p className="text-xl mb-8 max-w-3xl mx-auto" style={{ color: '#9CA3AF' }}>
-            Create your decentralized LinkTree on Sui blockchain. Connect your wallet, 
-            build your profile, and share your links with the world.
+            Own your digital identity. Break free from centralized platforms and build 
+            a profile that's truly yours—permanent, censorship-resistant, and powered by 
+            Sui's next-generation blockchain technology.
           </p>
           
           <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
@@ -51,10 +52,10 @@ export default function HomePage() {
       <div className="mb-16">
         <div className="text-center mb-8">
           <h2 className="text-2xl font-bold mb-2" style={{ color: '#E5E5E5' }}>
-            Trusted by Leading Web3 Projects
+            Powered by Leading DeFi Protocols
           </h2>
           <p className="text-[#9CA3AF]">
-            Join thousands of projects building on Sui blockchain
+            Connecting the best of decentralized finance
           </p>
         </div>
         <LogoCarousel />
@@ -74,13 +75,13 @@ export default function HomePage() {
         </div>
 
         <div className="card text-center float" style={{ animationDelay: '2s' }}>
-          <div className="w-12 h-12 rounded-lg flex items-center justify-center mx-auto mb-4 pulse-glow" style={{ backgroundColor: 'rgba(27, 38, 59, 0.2)' }}>
-            <Zap className="w-6 h-6" style={{ color: '#1B263B' }} />
+          <div className="w-12 h-12 rounded-lg flex items-center justify-center mx-auto mb-4 pulse-glow" style={{ backgroundColor: 'rgba(212, 175, 55, 0.2)' }}>
+            <Zap className="w-6 h-6" style={{ color: '#D4AF37' }} />
           </div>
-          <h3 className="text-xl font-semibold mb-2" style={{ color: '#E5E5E5' }}>Dynamic Fields</h3>
+          <h3 className="text-xl font-semibold mb-2" style={{ color: '#E5E5E5' }}>Lightning Fast</h3>
           <p style={{ color: '#9CA3AF' }}>
-            Use Sui's dynamic fields to create flexible, extensible profiles 
-            that grow with your needs.
+            Experience instant profile updates and blazing-fast load times. 
+            No more waiting, just pure performance.
           </p>
         </div>
 

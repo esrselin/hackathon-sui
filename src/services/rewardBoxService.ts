@@ -36,6 +36,7 @@ export interface RewardResult {
 export async function getUnopenedRewardBoxes(userAddress: string): Promise<RewardBox[]> {
   try {
     console.log('🎁 Fetching RewardBoxes for:', userAddress);
+    console.log('🎁 Current Package ID:', PACKAGE_ID);
     
     const objects = await client.getOwnedObjects({
       owner: userAddress,
@@ -44,12 +45,23 @@ export async function getUnopenedRewardBoxes(userAddress: string): Promise<Rewar
       },
       options: {
         showContent: true,
+        showType: true,
       },
     });
 
     const boxes: RewardBox[] = objects.data
       .map((obj: any) => {
         const fields = obj.data?.content?.fields;
+        const objectType = obj.data?.type;
+        
+        // Check if this box is from the current package
+        const isCurrentPackage = objectType && objectType.includes(PACKAGE_ID);
+        
+        if (!isCurrentPackage) {
+          console.log(`⚠️ Skipping box from old package: ${obj.data?.objectId}`);
+          return null;
+        }
+        
         return {
           id: obj.data?.objectId || '',
           owner: fields?.owner || '',
@@ -58,9 +70,9 @@ export async function getUnopenedRewardBoxes(userAddress: string): Promise<Rewar
           minted_at: parseInt(fields?.minted_at || '0'),
         };
       })
-      .filter(box => !box.is_opened); // Only unopened boxes
+      .filter(box => box !== null && !box.is_opened); // Only unopened boxes from current package
 
-    console.log('✅ Found unopened RewardBoxes:', boxes.length);
+    console.log('✅ Found unopened RewardBoxes from current package:', boxes.length);
     return boxes;
   } catch (error) {
     console.error('❌ Error fetching RewardBoxes:', error);
@@ -185,17 +197,35 @@ function parseRewardEvents(txResult: any): RewardResult {
     total_xp: 0,
   };
 
+  console.log('🔍 Full transaction result:', JSON.stringify(txResult, null, 2));
+
   if (!txResult.events) {
+    console.warn('⚠️ No events found in transaction result');
     return result;
   }
 
+  console.log('📋 Events array:', txResult.events);
+
   for (const event of txResult.events) {
-    console.log('🔍 Processing event:', event);
+    console.log('🔍 Processing event:', JSON.stringify(event, null, 2));
     
     // RewardOpened event
     if (event.type.includes('::profile::RewardOpened')) {
       const eventData = event.parsedJson as any;
-      result.xp_earned = parseInt(eventData.xp_earned || '0');
+      console.log('📦 Event data:', eventData);
+      
+      // Try multiple ways to extract xp_earned
+      const xpValue = eventData.xp_earned || eventData.xp || eventData.amount || 0;
+      
+      // Handle both string and number types
+      if (typeof xpValue === 'string') {
+        result.xp_earned = parseInt(xpValue);
+      } else if (typeof xpValue === 'number') {
+        result.xp_earned = xpValue;
+      } else {
+        console.warn('⚠️ Could not parse XP value:', xpValue);
+      }
+      
       console.log('✅ XP Earned:', result.xp_earned);
     }
     
@@ -206,6 +236,7 @@ function parseRewardEvents(txResult: any): RewardResult {
     }
   }
 
+  console.log('🎁 Final reward result:', result);
   return result;
 }
 
@@ -225,19 +256,61 @@ export async function canClaimReward(userAddress: string): Promise<boolean> {
  * @returns Reward statistics
  */
 export async function getRewardStats(userAddress: string) {
-  const allBoxes = await getAllRewardBoxes(userAddress);
-  const unopenedBoxes = allBoxes.filter(box => !box.is_opened);
-  const openedBoxes = allBoxes.filter(box => box.is_opened);
-  
-  const totalXPEarned = openedBoxes.reduce((sum, box) => sum + box.xp_reward, 0);
+  try {
+    // Get unopened boxes
+    const unopenedBoxes = await getUnopenedRewardBoxes(userAddress);
+    
+    // Query RewardOpened events to count opened boxes
+    // Since opened boxes are deleted, we need to count them via events
+    const events = await client.queryEvents({
+      query: {
+        MoveEventType: `${PACKAGE_ID}::profile::RewardOpened`,
+      },
+    });
+    
+    console.log('📊 All RewardOpened events:', events);
+    
+    // Filter events for this user
+    const userEvents = events.data.filter((event: any) => {
+      const eventData = event.parsedJson as any;
+      return eventData.owner === userAddress;
+    });
+    
+    console.log(`📊 User's RewardOpened events (${userAddress}):`, userEvents.length);
+    
+    // Calculate total XP earned from events
+    const totalXPEarned = userEvents.reduce((sum: number, event: any) => {
+      const eventData = event.parsedJson as any;
+      const xp = typeof eventData.xp_earned === 'string' 
+        ? parseInt(eventData.xp_earned) 
+        : (eventData.xp_earned || 0);
+      return sum + xp;
+    }, 0);
+    
+    const openedCount = userEvents.length;
+    const unopenedCount = unopenedBoxes.length;
+    const totalCount = openedCount + unopenedCount;
 
-  return {
-    totalBoxes: allBoxes.length,
-    unopenedBoxes: unopenedBoxes.length,
-    openedBoxes: openedBoxes.length,
-    totalXPEarned,
-    hasUnopened: unopenedBoxes.length > 0,
-  };
+    return {
+      totalBoxes: totalCount,
+      unopenedBoxes: unopenedCount,
+      openedBoxes: openedCount,
+      totalXPEarned,
+      hasUnopened: unopenedCount > 0,
+    };
+  } catch (error) {
+    console.error('❌ Error getting reward stats:', error);
+    
+    // Fallback to basic stats
+    const unopenedBoxes = await getUnopenedRewardBoxes(userAddress);
+    return {
+      totalBoxes: unopenedBoxes.length,
+      unopenedBoxes: unopenedBoxes.length,
+      openedBoxes: 0,
+      totalXPEarned: 0,
+      hasUnopened: unopenedBoxes.length > 0,
+    };
+  }
 }
 
 export default {
