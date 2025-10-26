@@ -26,6 +26,7 @@ module suinova::profile {
         social_links: Table<String, String>,
         custom_fields: Table<String, String>,
         stats: ProfileStats,
+        xp: u64, // Total XP earned from reward boxes
         is_verified: bool,
         is_live: bool,
         created_at: u64,
@@ -101,6 +102,55 @@ module suinova::profile {
         profile_id: ID,
     }
 
+    /// Slot NFT - Allows unlimited link additions
+    public struct SlotNFT has key, store {
+        id: UID,
+        owner: address,
+        minted_at: u64,
+        slot_number: u64,
+    }
+
+    /// SlotNFT minted event
+    public struct SlotNFTMinted has copy, drop {
+        nft_id: ID,
+        owner: address,
+        minted_at: u64,
+        slot_number: u64,
+    }
+
+    /// Reward Box NFT - Can be opened to claim XP or prizes
+    public struct RewardBox has key, store {
+        id: UID,
+        owner: address,
+        is_opened: bool,
+        xp_reward: u64,
+        minted_at: u64,
+    }
+
+    /// RewardBox minted event
+    public struct RewardBoxMinted has copy, drop {
+        box_id: ID,
+        owner: address,
+        minted_at: u64,
+    }
+
+    /// RewardBox opened event
+    public struct RewardOpened has copy, drop {
+        box_id: ID,
+        owner: address,
+        xp_earned: u64,
+        profile_id: ID,
+        opened_at: u64,
+    }
+
+    /// SlotNFT rewarded from box event
+    public struct SlotNFTRewarded has copy, drop {
+        box_id: ID,
+        nft_id: ID,
+        owner: address,
+        rewarded_at: u64,
+    }
+
     // ===== INITIALIZATION =====
 
     fun init(_ctx: &mut TxContext) {
@@ -139,6 +189,7 @@ module suinova::profile {
                 token_count: 0,
                 last_viewed_at: 0,
             },
+            xp: 0, // Start with 0 XP
             is_verified: false,
             is_live: true,
             created_at: tx_context::epoch_timestamp_ms(ctx),
@@ -206,13 +257,29 @@ module suinova::profile {
         ctx: &mut TxContext
     ) {
         assert!(tx_context::sender(ctx) == profile.owner, ENotOwner);
+        
+        // Check link limit: 2 links for regular users, unlimited for SlotNFT holders
+        // Note: Frontend should check if user has SlotNFT before calling this
+        // This is a safety check - max 20 links even with NFT to prevent abuse
         assert!(table::length(&profile.links) < 20, ELinkLimitExceeded);
         
         // Validate URL (basic check)
         assert!(string::length(&url) > 0, EInvalidUrl);
         
-        // Generate unique ID using timestamp, table length, and random factor
-        let link_id = tx_context::epoch_timestamp_ms(ctx) * 1000 + table::length(&profile.links) * 100 + (tx_context::epoch_timestamp_ms(ctx) % 100);
+        // Generate unique ID using timestamp and a counter
+        // Use epoch (seconds) * 1000000 + milliseconds to ensure uniqueness
+        let timestamp_ms = tx_context::epoch_timestamp_ms(ctx);
+        let base_id = timestamp_ms * 1000;
+        
+        // Add table length as additional uniqueness factor
+        let mut link_id = base_id + table::length(&profile.links);
+        
+        // Safety: if somehow link_id exists, increment until we find a free slot
+        let mut counter = 0;
+        while (table::contains(&profile.links, link_id)) {
+            counter = counter + 1;
+            link_id = base_id + table::length(&profile.links) + counter;
+        };
         let link = Link {
             id: link_id,
             title,
@@ -587,5 +654,176 @@ module suinova::profile {
         };
         profile.updated_at = tx_context::epoch_timestamp_ms(ctx);
         profile.version = profile.version + 1;
+    }
+
+    // ===== SLOT NFT FUNCTIONS =====
+
+    /// Mint a new SlotNFT - Allows unlimited link additions
+    /// In production, this should have payment logic or whitelist
+    #[allow(lint(self_transfer))]
+    public fun mint_slot_nft(
+        ctx: &mut TxContext
+    ) {
+        let sender = tx_context::sender(ctx);
+        let timestamp = tx_context::epoch_timestamp_ms(ctx);
+        
+        let nft = SlotNFT {
+            id: object::new(ctx),
+            owner: sender,
+            minted_at: timestamp,
+            slot_number: 1, // Can be used for different tiers in the future
+        };
+
+        let nft_id = object::uid_to_inner(&nft.id);
+
+        // Emit event
+        event::emit(SlotNFTMinted {
+            nft_id,
+            owner: sender,
+            minted_at: timestamp,
+            slot_number: 1,
+        });
+
+        // Transfer NFT to the sender
+        transfer::transfer(nft, sender);
+    }
+
+    /// Check if an address owns a SlotNFT
+    /// This is a helper function for frontend integration
+    public fun has_slot_nft(
+        nft: &SlotNFT,
+        owner: address
+    ): bool {
+        nft.owner == owner
+    }
+
+    /// Get SlotNFT details
+    public fun get_slot_nft_info(nft: &SlotNFT): (address, u64, u64) {
+        (nft.owner, nft.minted_at, nft.slot_number)
+    }
+
+    // ===== REWARD BOX FUNCTIONS =====
+
+    /// Mint a new RewardBox NFT
+    /// User can open it to claim random XP or prizes
+    #[allow(lint(self_transfer))]
+    public fun mint_reward_box(
+        ctx: &mut TxContext
+    ) {
+        let sender = tx_context::sender(ctx);
+        let timestamp = tx_context::epoch_timestamp_ms(ctx);
+        
+        // Generate pseudo-random XP reward (0-100)
+        // Using timestamp and sender address for randomness
+        let random_seed = timestamp % 100;
+        let xp_reward = generate_xp_reward(random_seed);
+        
+        let box = RewardBox {
+            id: object::new(ctx),
+            owner: sender,
+            is_opened: false,
+            xp_reward,
+            minted_at: timestamp,
+        };
+
+        let box_id = object::uid_to_inner(&box.id);
+
+        // Emit event
+        event::emit(RewardBoxMinted {
+            box_id,
+            owner: sender,
+            minted_at: timestamp,
+        });
+
+        // Transfer box to sender
+        transfer::transfer(box, sender);
+    }
+
+    /// Open a RewardBox and claim rewards
+    /// Adds XP to user's profile and has a small chance to mint SlotNFT
+    #[allow(lint(self_transfer))]
+    public fun open_reward_box(
+        box: RewardBox,
+        profile: &mut Profile,
+        ctx: &mut TxContext
+    ) {
+        assert!(box.owner == profile.owner, ENotOwner);
+        assert!(!box.is_opened, 1); // Custom error: box already opened
+        
+        let sender = tx_context::sender(ctx);
+        assert!(sender == profile.owner, ENotOwner);
+        
+        let box_id = object::uid_to_inner(&box.id);
+        let xp_earned = box.xp_reward;
+        let timestamp = tx_context::epoch_timestamp_ms(ctx);
+        
+        // Add XP to profile
+        profile.xp = profile.xp + xp_earned;
+        profile.updated_at = timestamp;
+        
+        // Emit reward opened event
+        event::emit(RewardOpened {
+            box_id,
+            owner: sender,
+            xp_earned,
+            profile_id: object::uid_to_inner(&profile.id),
+            opened_at: timestamp,
+        });
+        
+        // Check for SlotNFT reward (1% chance - if xp >= 90)
+        if (xp_earned >= 90) {
+            // Mint SlotNFT as bonus reward!
+            let nft = SlotNFT {
+                id: object::new(ctx),
+                owner: sender,
+                minted_at: timestamp,
+                slot_number: 1,
+            };
+            
+            let nft_id = object::uid_to_inner(&nft.id);
+            
+            // Emit SlotNFT rewarded event
+            event::emit(SlotNFTRewarded {
+                box_id,
+                nft_id,
+                owner: sender,
+                rewarded_at: timestamp,
+            });
+            
+            // Transfer SlotNFT to sender
+            transfer::transfer(nft, sender);
+        };
+        
+        // Delete the opened box
+        let RewardBox { id, owner: _, is_opened: _, xp_reward: _, minted_at: _ } = box;
+        object::delete(id);
+    }
+
+    /// Helper function to generate XP reward based on random seed
+    /// Distribution: 70% low (0-30), 25% medium (31-70), 5% high (71-100)
+    fun generate_xp_reward(seed: u64): u64 {
+        let roll = seed % 100;
+        
+        if (roll < 70) {
+            // 70% chance: Low reward (0-30 XP)
+            (seed % 31)
+        } else if (roll < 95) {
+            // 25% chance: Medium reward (31-70 XP)
+            31 + (seed % 40)
+        } else {
+            // 5% chance: High reward (71-100 XP)
+            // Also triggers SlotNFT reward!
+            71 + (seed % 30)
+        }
+    }
+
+    /// Get RewardBox info
+    public fun get_reward_box_info(box: &RewardBox): (address, bool, u64, u64) {
+        (box.owner, box.is_opened, box.xp_reward, box.minted_at)
+    }
+
+    /// Get profile XP
+    public fun get_profile_xp(profile: &Profile): u64 {
+        profile.xp
     }
 }

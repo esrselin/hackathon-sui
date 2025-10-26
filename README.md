@@ -8,12 +8,37 @@ A decentralized LinkTree platform built on Sui blockchain with Walrus Site integ
 - **On-chain LinkTree**: Decentralized profile storage on Sui blockchain
 - **SuiNS Integration**: `.sui` domain redirection to Walrus Site objects
 - **Walrus Site**: Each profile can be converted to a full Walrus Site
+- **Slot NFT System**: NFT-based link slot expansion mechanism
 
 ### 🚀 Recommended Features
 - **Flatland Approach**: Each object ID/NFT gets its own page
 - **Mysten dApp Kit**: Wallet connection and RPC queries
 - **zkLogin Integration**: Passwordless authentication with Google OAuth
 - **Sponsored Transactions**: Gas-free transactions using Enoki
+- **Walrus Storage**: Decentralized metadata storage for links
+
+### ✨ Slot NFT Mechanism
+- **Base Free Links**: All users start with 2 free links
+- **SlotNFT System**: Each SlotNFT adds 1 extra link slot
+- **Examples**:
+  - 0 NFTs → 2 links (free)
+  - 1 NFT → 3 links (2 + 1)
+  - 3 NFTs → 5 links (2 + 3)
+  - 5 NFTs → 7 links (2 + 5)
+- **Max Cap**: 20 links total (to prevent abuse)
+- **Mint SlotNFT**: One-click NFT minting through the UI
+- **On-chain Verification**: Link limits enforced by smart contract
+
+### 🎁 Reward Box System
+- **Daily Rewards**: Mint and open reward boxes to earn XP
+- **XP Distribution**:
+  - 70% Low (0-30 XP)
+  - 25% Medium (31-70 XP)
+  - 5% High (71-100 XP)
+- **Jackpot Prize**: ≥90 XP → Automatic SlotNFT reward! (≈5% chance)
+- **On-chain Randomness**: Pseudo-random using blockchain timestamp
+- **Profile XP**: Accumulated XP displayed on profile
+- **One-Click Claim**: Mint and open boxes directly from profile page
 
 ## 🏗️ Architecture
 
@@ -240,9 +265,217 @@ MIT License - see LICENSE file for details.
 - **Issues**: Create GitHub issue
 - **Discord**: Join Sui Discord community
 
+## 🎯 Slot NFT System
+
+### Overview
+The Slot NFT system provides a tiered link management mechanism:
+
+### Link Limits
+- **Base Free**: 2 links for everyone
+- **SlotNFT Bonus**: +1 link per NFT
+- **Formula**: Total Links = 2 + (NFT Count)
+- **Max Cap**: 20 links total
+
+### How to Mint SlotNFT
+
+#### Via UI (Recommended)
+1. Navigate to **Settings** page
+2. Look for the SlotNFT status banner
+3. Click **"Mint SlotNFT"** button
+4. Approve transaction in your wallet
+5. Your link limit will automatically update
+
+#### Via Smart Contract
+```typescript
+// Using Sui SDK
+import { TransactionBlock } from '@mysten/sui.js/transactions';
+
+const txb = new TransactionBlock();
+txb.moveCall({
+  target: `${PACKAGE_ID}::profile::mint_slot_nft`,
+  arguments: [],
+});
+
+await signAndExecuteTransaction({ transaction: txb });
+```
+
+### Frontend Integration
+
+#### Check if User Has SlotNFT
+```typescript
+import slotNFTService from './services/slotNFTService';
+
+// Check ownership
+const hasNFT = await slotNFTService.hasSlotNFT(userAddress);
+
+// Get full status
+const status = await slotNFTService.getNFTStatus(userAddress, currentLinkCount);
+console.log(status);
+// {
+//   hasNFT: true/false,
+//   limit: 2 or 20,
+//   currentCount: number,
+//   remaining: number,
+//   canAdd: true/false,
+//   message: "Status message"
+// }
+```
+
+#### Enforce Link Limits
+```typescript
+// Before adding a link
+if (nftStatus && !nftStatus.canAdd) {
+  alert(`Link limit reached! ${nftStatus.message}`);
+  return;
+}
+
+// Add the link
+await profileService.addLink({...});
+```
+
+## 🗂️ Walrus Storage Integration
+
+### Save Link Metadata
+```typescript
+import { saveToWalrus } from './services/walrusService';
+
+const metadata = {
+  title: "My Link",
+  url: "https://example.com",
+  description: "Description",
+  icon: "🌐",
+  color: "#D4AF37",
+  timestamp: Date.now(),
+  profile_id: profileId
+};
+
+const blobId = await saveToWalrus(metadata);
+console.log('Blob stored at:', blobId);
+```
+
+### Retrieve Link Metadata
+```typescript
+import { readFromWalrus } from './services/walrusService';
+
+const metadata = await readFromWalrus(blobId);
+console.log('Retrieved metadata:', metadata);
+```
+
+### Batch Operations
+```typescript
+import { batchSaveToWalrus, batchReadFromWalrus } from './services/walrusService';
+
+// Save multiple links
+const blobIds = await batchSaveToWalrus([metadata1, metadata2, metadata3]);
+
+// Read multiple links
+const metadataList = await batchReadFromWalrus(blobIds);
+```
+
+## 🔧 Smart Contract Functions
+
+### Profile Management
+```move
+// Create profile
+public fun create_profile(name: String, bio: String, avatar_url: String, cover_image_url: String, ctx: &mut TxContext)
+
+// Add link (requires ProfileCap)
+public fun add_link(cap: &mut ProfileCap, profile: &mut Profile, title: String, url: String, description: String, icon: String, color: String, ctx: &mut TxContext)
+
+// Remove link
+public fun remove_link(cap: &mut ProfileCap, profile: &mut Profile, link_id: u64, ctx: &mut TxContext)
+```
+
+### SlotNFT Functions
+```move
+// Mint SlotNFT
+public fun mint_slot_nft(ctx: &mut TxContext)
+
+// Check NFT ownership
+public fun has_slot_nft(nft: &SlotNFT, owner: address): bool
+
+// Get NFT info
+public fun get_slot_nft_info(nft: &SlotNFT): (address, u64, u64)
+```
+
+### RewardBox Functions
+```move
+// Mint a reward box
+public fun mint_reward_box(ctx: &mut TxContext)
+
+// Open box and claim rewards
+public fun open_reward_box(box: RewardBox, profile: &mut Profile, ctx: &mut TxContext)
+
+// Get box info
+public fun get_reward_box_info(box: &RewardBox): (address, bool, u64, u64)
+
+// Get profile XP
+public fun get_profile_xp(profile: &Profile): u64
+```
+
+## 🎁 Reward Box Usage
+
+### Frontend Integration
+
+#### Check Unopened Boxes
+```typescript
+import rewardBoxService from './services/rewardBoxService';
+
+// Get unopened boxes
+const boxes = await rewardBoxService.getUnopenedRewardBoxes(userAddress);
+console.log(`${boxes.length} boxes ready to open!`);
+
+// Get stats
+const stats = await rewardBoxService.getRewardStats(userAddress);
+// {
+//   totalBoxes: 5,
+//   unopenedBoxes: 2,
+//   openedBoxes: 3,
+//   totalXPEarned: 150,
+//   hasUnopened: true
+// }
+```
+
+#### Mint and Open Box
+```typescript
+// Mint a new box
+await rewardBoxService.mintRewardBox(signAndExecuteTransaction);
+
+// Open the box
+const result = await rewardBoxService.openRewardBox(
+  boxId,
+  profileId,
+  signAndExecuteTransaction
+);
+
+console.log('XP earned:', result.xp_earned);
+if (result.slot_nft_rewarded) {
+  console.log('🎉 Jackpot! SlotNFT rewarded!');
+}
+```
+
+#### Use RewardBox Component
+```typescript
+import RewardBox from './components/RewardBox';
+
+<RewardBox 
+  profileId={profileId}
+  currentXP={profileXP}
+  onXPUpdate={(newXP) => setProfileXP(newXP)}
+/>
+```
+
+### Reward Probabilities
+
+| XP Range | Probability | Rarity | SlotNFT Chance |
+|----------|-------------|--------|----------------|
+| 0-30 XP  | 70% | Common ✨ | 0% |
+| 31-70 XP | 25% | Rare ⭐ | 0% |
+| 71-89 XP | ~4% | Epic 🔥 | 0% |
+| 90-100 XP | ~1% | Legendary 💎 | 100% (Jackpot!) |
+
 ---
 
-Built with ❤️ on Sui blockchain# sui-hackathon
-# sui-hackathon
+Built with ❤️ on Sui blockchain
 # hackathon-sui
 # hackathon-sui

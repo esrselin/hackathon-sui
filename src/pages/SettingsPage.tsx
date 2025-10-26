@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentWallet, useSignAndExecuteTransaction } from '@mysten/dapp-kit'
 import { profileService } from '../services/profileService'
+import slotNFTService from '../services/slotNFTService'
 import { 
   ArrowLeft, 
   User, 
@@ -11,7 +12,9 @@ import {
   Save, 
   X,
   Settings as SettingsIcon,
-  Share2
+  Share2,
+  Star,
+  Sparkles
 } from 'lucide-react'
 
 interface LinkItem {
@@ -97,6 +100,10 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [profileId, setProfileId] = useState<string | null>(null)
+  
+  // SlotNFT states
+  const [nftStatus, setNftStatus] = useState<any>(null)
+  const [isMintingNFT, setIsMintingNFT] = useState(false)
 
   const socialPlatforms: SocialPlatform[] = [
     { key: 'twitter', label: 'Twitter', placeholder: '@username', icon: '🐦', color: '#1DA1F2' },
@@ -119,6 +126,54 @@ export default function SettingsPage() {
       loadProfile()
     }
   }, [isConnected, address, navigate])
+
+  // Update NFT status when links change
+  useEffect(() => {
+    if (address && links.length >= 0) {
+      loadNFTStatus()
+    }
+  }, [links.length, address])
+
+  const loadNFTStatus = async () => {
+    if (!address) return
+    
+    try {
+      const status = await slotNFTService.getNFTStatus(address, links.length)
+      console.log('📊 NFT Status loaded:', status)
+      setNftStatus(status)
+    } catch (error) {
+      console.error('❌ Error loading NFT status:', error)
+      // Set default status for free user
+      setNftStatus({
+        hasNFT: false,
+        limit: 2,
+        currentCount: links.length,
+        remaining: Math.max(0, 2 - links.length),
+        canAdd: links.length < 2,
+        message: `🆓 Free Plan: ${Math.max(0, 2 - links.length)} of 2 links remaining`
+      })
+    }
+  }
+
+  const handleMintNFT = async () => {
+    setIsMintingNFT(true)
+    setError(null)
+    
+    try {
+      await slotNFTService.mintSlotNFT(executeTransaction)
+      showSuccessMessage('SlotNFT minted successfully! You can now add unlimited links.')
+      
+      // Reload NFT status
+      setTimeout(() => {
+        loadNFTStatus()
+      }, 2000)
+    } catch (error: any) {
+      console.error('Error minting NFT:', error)
+      setError(error.message || 'Failed to mint SlotNFT')
+    } finally {
+      setIsMintingNFT(false)
+    }
+  }
 
   const loadProfile = async () => {
     if (!address) return
@@ -259,14 +314,54 @@ export default function SettingsPage() {
    * Execute transaction with proper error handling
    */
   const executeTransaction = async (txb: any): Promise<any> => {
-    return new Promise((resolve, reject) => {
-      signAndExecuteTransaction(
-        { transaction: txb.serialize() },
-        {
-          onSuccess: (result) => resolve(result as any),
-          onError: (error) => reject(error)
+    return new Promise(async (resolve, reject) => {
+      try {
+        // Set sender
+        if (address) {
+          txb.setSender(address);
         }
-      )
+        
+        // Build and convert to new Transaction API
+        const bytes = await txb.build({ client: profileService.getClient() });
+        const { Transaction } = await import('@mysten/sui/transactions');
+        const transaction = Transaction.from(bytes);
+        
+        // Send transaction
+        signAndExecuteTransaction(
+          { 
+            transaction,
+          },
+          {
+            onSuccess: async (result) => {
+              console.log('✅ Transaction success:', result);
+              
+              // Fetch full transaction details
+              try {
+                const txDetails = await profileService.getClient().getTransactionBlock({
+                  digest: result.digest,
+                  options: {
+                    showObjectChanges: true,
+                    showEffects: true,
+                    showEvents: true,
+                  }
+                });
+                
+                resolve(txDetails as any);
+              } catch (error) {
+                console.error('❌ Error fetching transaction details:', error);
+                resolve(result as any);
+              }
+            },
+            onError: (error) => {
+              console.error('❌ Transaction error:', error);
+              reject(error);
+            }
+          }
+        );
+      } catch (error) {
+        console.error('❌ Transaction error:', error);
+        reject(error);
+      }
     })
   }
 
@@ -308,6 +403,12 @@ export default function SettingsPage() {
       return
     }
 
+    // Check link limit
+    if (nftStatus && !nftStatus.canAdd) {
+      setError(`Link limit reached! ${nftStatus.message}`)
+      return
+    }
+
     setIsAddingLink(true)
     setError(null)
 
@@ -335,6 +436,8 @@ export default function SettingsPage() {
       
       // Reset form
       resetNewLinkForm()
+      
+      // NFT status will auto-update via useEffect
       
       // Show success message immediately
       showSuccessMessage('Link added successfully!')
@@ -379,6 +482,8 @@ export default function SettingsPage() {
       
       // Optimistic update - immediately remove from UI
       setLinks(prev => prev.filter(link => link.id !== id))
+      
+      // NFT status will auto-update via useEffect
       
       showSuccessMessage('Link removed successfully!')
       
@@ -532,12 +637,62 @@ export default function SettingsPage() {
             </div>
             <button
               onClick={() => setShowAddLink(true)}
-              className="btn-primary flex items-center space-x-2"
+              disabled={nftStatus && !nftStatus.canAdd}
+              className="btn-primary flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Plus className="w-4 h-4" />
               <span>Add Link</span>
             </button>
           </div>
+
+          {/* NFT Status Banner */}
+          {nftStatus && (
+            <div className={`mb-6 p-4 rounded-lg border ${
+              nftStatus.hasNFT 
+                ? 'bg-gradient-to-r from-[#D4AF37]/10 to-[#FFD369]/10 border-[#D4AF37]/30' 
+                : 'bg-gradient-to-r from-[#1B263B]/10 to-[#6366F1]/10 border-[#1B263B]/30'
+            }`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  {nftStatus.hasNFT ? (
+                    <Sparkles className="w-5 h-5 text-[#D4AF37]" />
+                  ) : (
+                    <Star className="w-5 h-5 text-[#6366F1]" />
+                  )}
+                  <div>
+                    <div className="text-[#E5E5E5] font-semibold">{nftStatus.message}</div>
+                    <div className="text-sm text-[#9CA3AF]">
+                      {nftStatus.hasNFT ? (
+                        `Each SlotNFT adds 1 extra link slot (${nftStatus.nftCount} NFT${nftStatus.nftCount > 1 ? 's' : ''} owned)`
+                      ) : (
+                        <>Mint SlotNFTs to unlock more link slots (1 NFT = 1 extra link)</>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                
+                {!nftStatus.hasNFT && (
+                  <button
+                    onClick={handleMintNFT}
+                    disabled={isMintingNFT}
+                    className="btn-primary flex items-center space-x-2 text-sm disabled:opacity-50"
+                  >
+                    {isMintingNFT ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-[#0E0E10] border-t-transparent rounded-full animate-spin"></div>
+                        <span>Minting...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4" />
+                        <span>Mint SlotNFT</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-3">
             {links.map((link) => (

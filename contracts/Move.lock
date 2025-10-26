@@ -10,7 +10,7 @@ dependencies = [
 
 [[move.package]]
 id = "MoveStdlib"
-source = { git = "https://github.com/MystenLabs/sui.git", rev = "framework/mainnet", subdir = "crates/sui-framework/packages/move-stdlib" }
+source = { git = "https://github.com/MystenLabs/sui.git", rev = "framework/mainnet", subdir = "crates\\sui-framework\\packages\\move-stdlib" }
 
 [[move.package]]
 id = "Sui"
@@ -29,6 +29,6 @@ flavor = "sui"
 
 [env.testnet]
 chain-id = "4c78adac"
-original-published-id = "0xa7ff438f619647728013ec53fbb7336121cf4b28085a1d3f487875306a445ed9"
-latest-published-id = "0xa7ff438f619647728013ec53fbb7336121cf4b28085a1d3f487875306a445ed9"
+original-published-id = "0xd7bea8d9609c301f46ebcdfecdf75e13e9eb14cb1fbb847156825ef702e77591"
+latest-published-id = "0xd7bea8d9609c301f46ebcdfecdf75e13e9eb14cb1fbb847156825ef702e77591"
 published-version = "1"

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { 
   Plus, 
@@ -15,10 +15,13 @@ import {
   CheckCircle,
   ExternalLink,
   Wallet,
-  AlertCircle
+  AlertCircle,
+  Star
 } from 'lucide-react'
 import { useCurrentWallet, useSignAndExecuteTransaction } from '@mysten/dapp-kit'
+import { Transaction } from '@mysten/sui/transactions'
 import { profileService } from '../services/profileService'
+import slotNFTService from '../services/slotNFTService'
 
 interface LinkItem {
   id: string
@@ -80,6 +83,7 @@ export default function CreateProfilePage() {
   const [previewMode, setPreviewMode] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [nftStatus, setNftStatus] = useState<any>(null)
 
   const socialPlatforms: SocialPlatform[] = [
     { key: 'twitter', label: 'Twitter', placeholder: '@username', icon: '🐦', color: '#1DA1F2' },
@@ -94,6 +98,41 @@ export default function CreateProfilePage() {
 
   const linkIcons = ['🌐', '🔗', '📱', '💻', '🎨', '📚', '🎵', '🎮', '💰', '🚀', '⚡', '🔥']
   const linkColors = ['#D4AF37', '#FFD369', '#1B263B', '#6366F1', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6']
+
+  // Load NFT status when address is available (first time)
+  useEffect(() => {
+    if (address) {
+      loadNFTStatus()
+    }
+  }, [address])
+
+  // Update NFT status when links change
+  useEffect(() => {
+    if (address) {
+      loadNFTStatus()
+    }
+  }, [formData.links.length])
+
+  const loadNFTStatus = async () => {
+    if (!address) return
+    
+    try {
+      const status = await slotNFTService.getNFTStatus(address, formData.links.length)
+      console.log('📊 NFT Status loaded:', status)
+      setNftStatus(status)
+    } catch (error) {
+      console.error('❌ Error loading NFT status:', error)
+      // Set default status for free user
+      setNftStatus({
+        hasNFT: false,
+        limit: 2,
+        currentCount: formData.links.length,
+        remaining: Math.max(0, 2 - formData.links.length),
+        canAdd: formData.links.length < 2,
+        message: `🆓 Free Plan: ${Math.max(0, 2 - formData.links.length)} of 2 links remaining`
+      })
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -150,6 +189,10 @@ export default function CreateProfilePage() {
       console.log('Profile data:', formData)
       
       // Create profile on blockchain
+      if (!address) {
+        throw new Error('Wallet address not found');
+      }
+      
       const result = await profileService.createProfile({
         name: formData.name,
         bio: formData.bio,
@@ -157,22 +200,59 @@ export default function CreateProfilePage() {
         cover_image_url: formData.coverImage,
         custom_fields: formData.customFields
       }, async (txb) => {
-        return new Promise((resolve, reject) => {
-          signAndExecuteTransaction(
-            { transaction: txb.serialize() },
-            {
-              onSuccess: (result) => {
-                console.log('Transaction success:', result)
-                resolve(result as any)
-              },
-              onError: (error) => {
-                console.error('Transaction error:', error)
-                reject(error)
-              }
+        return new Promise(async (resolve, reject) => {
+          try {
+            // Set sender
+            if (address) {
+              txb.setSender(address);
             }
-          )
+            
+            // Build and serialize the transaction
+            const bytes = await txb.build({ client: profileService.getClient() });
+            
+            // Create new Transaction from bytes
+            const transaction = Transaction.from(bytes);
+            
+            // Send transaction
+            signAndExecuteTransaction(
+              { 
+                transaction,
+              },
+              {
+                onSuccess: async (result) => {
+                  console.log('✅ Transaction success:', result)
+                  console.log('✅ Transaction digest:', result.digest)
+                  
+                  // Fetch full transaction details with objectChanges
+                  try {
+                    const txDetails = await profileService.getClient().getTransactionBlock({
+                      digest: result.digest,
+                      options: {
+                        showObjectChanges: true,
+                        showEffects: true,
+                        showEvents: true,
+                      }
+                    });
+                    
+                    console.log('✅ Full transaction details:', txDetails)
+                    resolve(txDetails as any)
+                  } catch (error) {
+                    console.error('❌ Error fetching transaction details:', error)
+                    resolve(result as any)
+                  }
+                },
+                onError: (error) => {
+                  console.error('❌ Transaction error:', error)
+                  reject(error)
+                }
+              }
+            )
+          } catch (error) {
+            console.error('❌ Transaction error:', error)
+            reject(error)
+          }
         })
-      })
+      }, address)
       
       console.log('Profile created:', result)
       
@@ -190,14 +270,28 @@ export default function CreateProfilePage() {
           icon: link.icon || '🌐',
           color: link.color || '#D4AF37'
         }, async (txb) => {
-          return new Promise((resolve, reject) => {
-            signAndExecuteTransaction(
-              { transaction: txb.serialize() },
-              {
-                onSuccess: (result) => resolve(result as any),
-                onError: (error) => reject(error)
+          return new Promise(async (resolve, reject) => {
+            try {
+              if (address) {
+                txb.setSender(address);
               }
-            )
+              
+              const bytes = await txb.build({ client: profileService.getClient() });
+              const transaction = Transaction.from(bytes);
+              
+              signAndExecuteTransaction(
+                { 
+                  transaction,
+                },
+                {
+                  onSuccess: (result) => resolve(result as any),
+                  onError: (error) => reject(error)
+                }
+              )
+            } catch (error) {
+              console.error('❌ Transaction error:', error)
+              reject(error)
+            }
           })
         })
       }
@@ -210,14 +304,28 @@ export default function CreateProfilePage() {
             platform,
             value: value.trim()
           }, async (txb) => {
-            return new Promise((resolve, reject) => {
-              signAndExecuteTransaction(
-                { transaction: txb.serialize() },
-                {
-                  onSuccess: (result) => resolve(result as any),
-                  onError: (error) => reject(error)
+            return new Promise(async (resolve, reject) => {
+              try {
+                if (address) {
+                  txb.setSender(address);
                 }
-              )
+                
+                const bytes = await txb.build({ client: profileService.getClient() });
+                const transaction = Transaction.from(bytes);
+                
+                signAndExecuteTransaction(
+                  { 
+                    transaction,
+                  },
+                  {
+                    onSuccess: (result) => resolve(result as any),
+                    onError: (error) => reject(error)
+                  }
+                )
+              } catch (error) {
+                console.error('❌ Transaction error:', error)
+                reject(error)
+              }
             })
           })
         }
@@ -246,12 +354,33 @@ export default function CreateProfilePage() {
 
   const addLink = () => {
     if (newLink.title && newLink.url) {
+      // Check link limit
+      const currentLinkCount = formData.links.length;
+      const limit = nftStatus?.limit || 2; // Default to 2 if not loaded
+      const canAdd = nftStatus?.canAdd !== undefined ? nftStatus.canAdd : (currentLinkCount < 2);
+      
+      console.log('🔍 Add link check:', { 
+        currentLinkCount, 
+        limit, 
+        canAdd, 
+        nftStatus 
+      });
+      
+      if (!canAdd) {
+        const message = nftStatus?.message || `🆓 Free Plan: 0 of 2 links remaining`;
+        setError(`Link limit reached! ${message}. Mint a SlotNFT to add more links.`)
+        setShowAddLink(false)
+        return
+      }
+
       setFormData(prev => ({
         ...prev,
         links: [...prev.links, { ...newLink, id: Date.now().toString() }]
       }))
       setNewLink({ title: '', url: '', description: '', icon: '🌐', color: '#D4AF37' })
       setShowAddLink(false)
+      
+      // NFT status will auto-update via useEffect
     }
   }
 
@@ -260,6 +389,8 @@ export default function CreateProfilePage() {
       ...prev,
       links: prev.links.filter((_, i) => i !== index)
     }))
+    
+    // NFT status will auto-update via useEffect
   }
 
   const updateSocialLink = (platform: string, value: string) => {
@@ -270,6 +401,25 @@ export default function CreateProfilePage() {
         [platform]: value
       }
     }))
+  }
+
+  const handleAvatarClick = () => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.onchange = (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0]
+      if (file) {
+        // For demo purposes, we'll use a URL. In production, you'd upload to IPFS/Walrus
+        const reader = new FileReader()
+        reader.onload = (e) => {
+          const result = e.target?.result as string
+          setFormData(prev => ({ ...prev, avatar: result }))
+        }
+        reader.readAsDataURL(file)
+      }
+    }
+    input.click()
   }
 
   const renderWalletStatus = () => (
@@ -346,16 +496,17 @@ export default function CreateProfilePage() {
       {/* Avatar Upload */}
       <div className="text-center">
         <div className="relative inline-block">
-          <div className="w-24 h-24 bg-gradient-to-r from-[#D4AF37] to-[#FFD369] rounded-full flex items-center justify-center mb-4 mx-auto">
+          <div className="w-24 h-24 bg-gradient-to-r from-[#D4AF37] to-[#FFD369] rounded-full flex items-center justify-center mb-4 mx-auto overflow-hidden">
             {formData.avatar ? (
-              <img src={formData.avatar} alt="Avatar" className="w-24 h-24 rounded-full object-cover" />
+              <img src={formData.avatar} alt="Avatar" className="w-full h-full object-cover" />
             ) : (
               <ImageIcon className="w-8 h-8 text-[#0E0E10]" />
             )}
           </div>
           <button
             type="button"
-            className="absolute -bottom-2 -right-2 w-8 h-8 bg-[#1B263B] rounded-full flex items-center justify-center border-2 border-[#0E0E10] hover:bg-[#D4AF37] transition-colors"
+            onClick={handleAvatarClick}
+            className="absolute -bottom-2 -right-2 w-8 h-8 bg-[#1B263B] rounded-full flex items-center justify-center border-2 border-[#0E0E10] hover:bg-[#D4AF37] transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4 text-[#E5E5E5]" />
           </button>
@@ -420,6 +571,35 @@ export default function CreateProfilePage() {
         <p className="text-[#9CA3AF]">Share what matters to you</p>
       </div>
 
+      {/* NFT Status Banner */}
+      {nftStatus && (
+        <div className={`p-4 rounded-lg border mb-4 ${
+          nftStatus.hasNFT 
+            ? 'bg-gradient-to-r from-[#D4AF37]/10 to-[#FFD369]/10 border-[#D4AF37]/30' 
+            : 'bg-gradient-to-r from-[#1B263B]/10 to-[#6366F1]/10 border-[#1B263B]/30'
+        }`}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              {nftStatus.hasNFT ? (
+                <Sparkles className="w-5 h-5 text-[#D4AF37]" />
+              ) : (
+                <Star className="w-5 h-5 text-[#6366F1]" />
+              )}
+              <div>
+                <div className="text-[#E5E5E5] font-semibold">{nftStatus.message}</div>
+                <div className="text-sm text-[#9CA3AF]">
+                  {nftStatus.hasNFT ? (
+                    `Each SlotNFT adds 1 extra link slot (${nftStatus.nftCount} NFT${nftStatus.nftCount > 1 ? 's' : ''} owned)`
+                  ) : (
+                    'Mint SlotNFTs to unlock more link slots (1 NFT = 1 extra link)'
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Links List */}
       <div className="space-y-3">
         {formData.links.map((link, index) => (
@@ -459,119 +639,21 @@ export default function CreateProfilePage() {
       <button
         type="button"
         onClick={() => setShowAddLink(true)}
-        className="w-full card p-6 border-2 border-dashed border-[#1B263B] hover:border-[#D4AF37]/50 transition-all duration-300 text-center group"
+        disabled={nftStatus && !nftStatus.canAdd}
+        className="w-full card p-6 border-2 border-dashed border-[#1B263B] hover:border-[#D4AF37]/50 transition-all duration-300 text-center group disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-[#1B263B]"
       >
         <Plus className="w-8 h-8 text-[#9CA3AF] group-hover:text-[#D4AF37] mx-auto mb-2 transition-colors" />
-        <div className="text-[#E5E5E5] font-medium">Add New Link</div>
-        <div className="text-sm text-[#9CA3AF]">Connect your world</div>
+        <div className="text-[#E5E5E5] font-medium">
+          {nftStatus && !nftStatus.canAdd ? 'Link Limit Reached' : 'Add New Link'}
+        </div>
+        <div className="text-sm text-[#9CA3AF]">
+          {nftStatus && !nftStatus.canAdd 
+            ? 'Mint a SlotNFT to add more links' 
+            : 'Connect your world'
+          }
+        </div>
       </button>
 
-      {/* Add Link Modal */}
-      {showAddLink && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="card max-w-md w-full p-4">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-[#E5E5E5]">Add New Link</h3>
-              <button
-                onClick={() => setShowAddLink(false)}
-                className="text-[#9CA3AF] hover:text-[#E5E5E5] p-1 rounded-lg hover:bg-[#1F1F23] transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-[#E5E5E5] mb-1">Title *</label>
-                <input
-                  type="text"
-                  className="input"
-                  placeholder="Link title"
-                  value={newLink.title}
-                  onChange={(e) => setNewLink(prev => ({ ...prev, title: e.target.value }))}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-[#E5E5E5] mb-1">URL *</label>
-                <input
-                  type="url"
-                  className="input"
-                  placeholder="https://example.com"
-                  value={newLink.url}
-                  onChange={(e) => setNewLink(prev => ({ ...prev, url: e.target.value }))}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-[#E5E5E5] mb-1">Description</label>
-                <input
-                  type="text"
-                  className="input"
-                  placeholder="Optional description"
-                  value={newLink.description}
-                  onChange={(e) => setNewLink(prev => ({ ...prev, description: e.target.value }))}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-[#E5E5E5] mb-2">Icon</label>
-                <div className="grid grid-cols-6 gap-1">
-                  {linkIcons.map((icon) => (
-                    <button
-                      key={icon}
-                      type="button"
-                      onClick={() => setNewLink(prev => ({ ...prev, icon }))}
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm transition-all ${
-                        newLink.icon === icon 
-                          ? 'ring-2 ring-[#D4AF37] bg-[#D4AF37]/20' 
-                          : 'hover:bg-[#1F1F23] border border-[#1B263B]'
-                      }`}
-                    >
-                      {icon}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-[#E5E5E5] mb-2">Color</label>
-                <div className="grid grid-cols-8 gap-1">
-                  {linkColors.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      onClick={() => setNewLink(prev => ({ ...prev, color }))}
-                      className={`w-8 h-8 rounded-full transition-all ${
-                        newLink.color === color ? 'ring-2 ring-white scale-110' : 'hover:scale-105'
-                      }`}
-                      style={{ backgroundColor: color }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex gap-3 pt-3 border-t border-[#1B263B]">
-                <button
-                  type="button"
-                  onClick={addLink}
-                  disabled={!newLink.title || !newLink.url}
-                  className="btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Add Link
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAddLink(false)}
-                  className="btn-secondary flex-1"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 
@@ -766,6 +848,113 @@ export default function CreateProfilePage() {
           </div>
         </div>
       </div>
+
+      {/* Add Link Modal - Outside of all containers */}
+      {showAddLink && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="card max-w-3xl w-full p-8 my-8">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-xl font-semibold text-[#E5E5E5]">Add New Link</h3>
+              <button
+                onClick={() => setShowAddLink(false)}
+                className="text-[#9CA3AF] hover:text-[#E5E5E5] p-1 rounded-lg hover:bg-[#1F1F23] transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-5">
+              <div>
+                <label className="block text-sm font-medium text-[#E5E5E5] mb-2">Title *</label>
+                <input
+                  type="text"
+                  className="input w-full"
+                  placeholder="Site Name"
+                  value={newLink.title}
+                  onChange={(e) => setNewLink(prev => ({ ...prev, title: e.target.value }))}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-[#E5E5E5] mb-2">URL *</label>
+                <input
+                  type="url"
+                  className="input w-full"
+                  placeholder="https://example.com"
+                  value={newLink.url}
+                  onChange={(e) => setNewLink(prev => ({ ...prev, url: e.target.value }))}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-[#E5E5E5] mb-2">Description</label>
+                <input
+                  type="text"
+                  className="input w-full"
+                  placeholder="Description (optional)"
+                  value={newLink.description}
+                  onChange={(e) => setNewLink(prev => ({ ...prev, description: e.target.value }))}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-[#E5E5E5] mb-3">Icon</label>
+                <div className="grid grid-cols-6 md:grid-cols-8 gap-3">
+                  {linkIcons.map((icon) => (
+                    <button
+                      key={icon}
+                      type="button"
+                      onClick={() => setNewLink(prev => ({ ...prev, icon }))}
+                      className={`w-12 h-12 rounded-lg flex items-center justify-center text-xl transition-all ${
+                        newLink.icon === icon 
+                          ? 'ring-2 ring-[#D4AF37] bg-[#D4AF37]/20' 
+                          : 'hover:bg-[#1F1F23] border border-[#1B263B]'
+                      }`}
+                    >
+                      {icon}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-[#E5E5E5] mb-3">Color</label>
+                <div className="grid grid-cols-4 md:grid-cols-8 gap-3">
+                  {linkColors.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => setNewLink(prev => ({ ...prev, color }))}
+                      className={`w-14 h-14 rounded-full transition-all ${
+                        newLink.color === color ? 'ring-2 ring-white scale-110' : 'hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-6 border-t border-[#1B263B]">
+                <button
+                  type="button"
+                  onClick={() => setShowAddLink(false)}
+                  className="btn-secondary flex-1"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={addLink}
+                  disabled={!newLink.title || !newLink.url}
+                  className="btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Add Link
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

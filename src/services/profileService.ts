@@ -21,6 +21,7 @@ export interface Profile {
   social_links: Record<string, string>;
   custom_fields: Record<string, string>;
   stats: ProfileStats;
+  xp: number;
   is_verified: boolean;
   is_live: boolean;
   created_at: number;
@@ -99,16 +100,23 @@ class ProfileService {
     this.client = client;
   }
 
+  // Public getter for client (safer than exposing it directly)
+  getClient(): SuiClient {
+    return this.client;
+  }
+
   // ===== PROFILE CREATION =====
 
   async createProfile(
     params: CreateProfileParams,
-    signAndExecuteTransactionBlock: (transaction: TransactionBlock) => Promise<SuiTransactionBlockResponse>
+    signAndExecuteTransactionBlock: (transaction: TransactionBlock) => Promise<SuiTransactionBlockResponse>,
+    userAddress: string
   ): Promise<{ profileId: string; transaction: SuiTransactionBlockResponse }> {
     const txb = new TransactionBlock();
     
     console.log('🔍 Creating profile with package ID:', this.packageId);
     console.log('🔍 Profile params:', params);
+    console.log('🔍 User address:', userAddress);
     
     txb.moveCall({
       target: `${this.packageId}::profile::create_profile`,
@@ -124,12 +132,45 @@ class ProfileService {
     const result = await signAndExecuteTransactionBlock(txb);
     console.log('🔍 Transaction result:', JSON.stringify(result, null, 2));
     
-    // Extract profile ID from object changes
-    console.log('🔍 Extracting profile ID...');
-    const profileId = this.extractProfileId(result);
-    console.log('🔍 Extracted profile ID:', profileId);
-    
-    return { profileId, transaction: result };
+    // Try to extract profile ID from transaction result
+    console.log('🔍 Extracting profile ID from transaction...');
+    try {
+      const profileId = this.extractProfileId(result);
+      console.log('🔍 ✅ Extracted profile ID from transaction:', profileId);
+      return { profileId, transaction: result };
+    } catch (error) {
+      console.log('🔍 ⚠️ Could not extract from transaction, fetching user profiles...');
+      
+      // Fallback: Fetch user's profile objects
+      await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds for blockchain to update
+      
+      const profiles = await this.client.getOwnedObjects({
+        owner: userAddress,
+        filter: {
+          StructType: `${this.packageId}::profile::Profile`,
+        },
+        options: {
+          showContent: true,
+        },
+      });
+      
+      console.log('🔍 Found profiles:', profiles.data.length);
+      
+      if (profiles.data.length === 0) {
+        throw new Error('Profile created but could not be found. Please refresh the page and check your profiles.');
+      }
+      
+      // Get the most recent profile (last in array)
+      const latestProfile = profiles.data[profiles.data.length - 1];
+      const profileId = latestProfile.data?.objectId;
+      
+      if (!profileId) {
+        throw new Error('Profile ID not found in user objects.');
+      }
+      
+      console.log('🔍 ✅ Found profile from user objects:', profileId);
+      return { profileId, transaction: result };
+    }
   }
 
   // ===== PROFILE MANAGEMENT =====
@@ -190,10 +231,81 @@ class ProfileService {
 
       if (!object.data) return null;
 
-      return this.parseProfileObject(object.data);
+      // Parse profile
+      const profile = this.parseProfileObject(object.data);
+      
+      // Extract Table ID from links field
+      const fields = (object.data as any).content?.fields;
+      const linksTableId = fields?.links?.fields?.id?.id;
+      console.log('🔍 Extracted links table ID:', linksTableId);
+      
+      // Fetch dynamic fields (links, social_links, custom_fields)
+      profile.links = await this.fetchLinks(profileId, linksTableId);
+      
+      return profile;
     } catch (error) {
       console.error('Error fetching profile:', error);
       return null;
+    }
+  }
+  
+  private async fetchLinks(profileId: string, linksTableId?: string): Promise<any[]> {
+    try {
+      console.log('🔍 Fetching links for profile:', profileId);
+      console.log('🔍 Links table ID:', linksTableId);
+      
+      if (!linksTableId) {
+        console.log('🔍 No links table ID provided');
+        return [];
+      }
+      
+      // Get dynamic fields from the Table object itself
+      const dynamicFields = await this.client.getDynamicFields({
+        parentId: linksTableId,
+      });
+      
+      console.log('🔍 Dynamic fields found:', dynamicFields.data.length);
+      
+      const links: any[] = [];
+      
+      // Fetch each link from dynamic fields
+      for (const field of dynamicFields.data) {
+        console.log('🔍 Processing dynamic field:', JSON.stringify(field, null, 2));
+        
+        try {
+          const fieldObject = await this.client.getDynamicFieldObject({
+            parentId: linksTableId,
+            name: field.name,
+          });
+          
+          console.log('🔍 Field object:', JSON.stringify(fieldObject, null, 2));
+          
+          const fieldData = (fieldObject.data as any)?.content?.fields;
+          if (fieldData) {
+            // The value is the Link struct
+            const linkData = fieldData.value?.fields || fieldData.value || fieldData;
+            console.log('🔍 Link data:', linkData);
+            
+            links.push({
+              id: linkData.id || 0,
+              title: linkData.title || '',
+              url: linkData.url || '',
+              description: linkData.description || '',
+              icon: linkData.icon || '🌐',
+              color: linkData.color || '#D4AF37',
+              click_count: linkData.click_count || 0
+            });
+          }
+        } catch (error) {
+          console.error('🔍 Error fetching dynamic field:', error);
+        }
+      }
+      
+      console.log('🔍 Final fetched links:', links);
+      return links;
+    } catch (error) {
+      console.error('🔍 Error fetching links:', error);
+      return [];
     }
   }
 
@@ -220,7 +332,16 @@ class ProfileService {
       const profileObject = objects.data[0];
       console.log('Profile object:', profileObject);
       const parsedProfile = this.parseProfileObject(profileObject.data!);
-      console.log('Parsed profile:', parsedProfile);
+      
+      // Extract Table ID from links field
+      const fields = (profileObject.data as any)?.content?.fields;
+      const linksTableId = fields?.links?.fields?.id?.id;
+      console.log('🔍 Extracted links table ID:', linksTableId);
+      
+      // Fetch dynamic fields (links)
+      parsedProfile.links = await this.fetchLinks(parsedProfile.id, linksTableId);
+      
+      console.log('Parsed profile with links:', parsedProfile);
       return parsedProfile;
     } catch (error) {
       console.error('Error fetching profile by owner:', error);
@@ -322,11 +443,34 @@ class ProfileService {
   ): Promise<SuiTransactionBlockResponse> {
     const txb = new TransactionBlock();
     
+    // Get the capability object ID (same as addLink)
+    const profile = await this.getProfile(profileId);
+    if (!profile) {
+      throw new Error('Profile not found');
+    }
+    
+    const ownerObjects = await this.client.getOwnedObjects({
+      owner: profile.owner,
+      filter: {
+        StructType: `${this.packageId}::profile::ProfileCap`
+      }
+    });
+    
+    if (ownerObjects.data.length === 0) {
+      throw new Error('Profile capability not found');
+    }
+    
+    const capId = ownerObjects.data[0].data?.objectId;
+    if (!capId) {
+      throw new Error('Profile capability ID not found');
+    }
+    
     txb.moveCall({
       target: `${this.packageId}::profile::remove_link`,
       arguments: [
-        txb.object(profileId),
-        txb.pure.u64(linkId),
+        txb.object(capId), // ProfileCap (eklendi!)
+        txb.object(profileId), // Profile
+        txb.pure.u64(linkId), // link_id
       ],
     });
 
@@ -425,78 +569,102 @@ class ProfileService {
   // ===== UTILITY FUNCTIONS =====
 
   private extractProfileId(result: SuiTransactionBlockResponse): string {
-    console.log('Full transaction result:', JSON.stringify(result, null, 2));
+    console.log('🔍 === EXTRACTING PROFILE ID ===');
+    console.log('🔍 Full transaction result:', JSON.stringify(result, null, 2));
     
-    // Try objectChanges first
-    if (result.objectChanges) {
-      console.log('Object changes found:', result.objectChanges.length);
+    // Try objectChanges first - but exclude ProfileCap
+    if (result.objectChanges && result.objectChanges.length > 0) {
+      console.log('🔍 Object changes found:', result.objectChanges.length);
+      
+      // First, list all created objects
+      const createdObjects = result.objectChanges.filter(
+        (change: any) => change.type === 'created'
+      );
+      console.log('🔍 Created objects from objectChanges:', createdObjects.length);
+      createdObjects.forEach((obj: any, index: number) => {
+        console.log(`🔍 Created object ${index}:`, {
+          objectId: obj.objectId,
+          objectType: obj.objectType,
+          owner: obj.owner
+        });
+      });
+      
       for (const change of result.objectChanges) {
-        console.log('Processing objectChange:', JSON.stringify(change, null, 2));
-        
         if ('type' in change && change.type === 'created' && 'objectType' in change) {
-          console.log('Found created object with type:', change.objectType);
-          // Check for Profile object type
-          if (change.objectType.includes('::profile::Profile') || 
-              change.objectType.includes(`${this.packageId}::profile::Profile`)) {
-            console.log('Found Profile object:', change.objectId);
-            return change.objectId;
+          const objectType = change.objectType as string;
+          const objectId = (change as any).objectId;
+          
+          console.log(`🔍 Checking object: ${objectId}`);
+          console.log(`🔍 Object type: ${objectType}`);
+          
+          // EXCLUDE ProfileCap - we only want Profile
+          if (objectType.includes('ProfileCap')) {
+            console.log('🔍 ❌ Skipping ProfileCap object');
+            continue;
+          }
+          
+          // Check for Profile object type (but not ProfileCap)
+          // Use exact match or endsWith to ensure it's Profile struct
+          if (objectType.endsWith('::profile::Profile') || 
+              (objectType.includes('::profile::Profile') && !objectType.includes('Cap'))) {
+            console.log('🔍 ✅ Found Profile object:', objectId);
+            return objectId;
           }
         }
       }
+      
+      console.log('🔍 ⚠️ No Profile object found in objectChanges');
+    } else {
+      console.log('🔍 ⚠️ No objectChanges in result');
     }
     
-    // Try effects.created as fallback
-    if (result.effects?.created) {
-      console.log('Effects created found:', result.effects.created.length);
+    // Try effects.created as fallback - but exclude ProfileCap
+    if (result.effects?.created && result.effects.created.length > 0) {
+      console.log('🔍 Trying effects.created as fallback');
+      console.log('🔍 Effects created found:', result.effects.created.length);
+      
       for (const created of result.effects.created) {
-        console.log('Processing created object:', JSON.stringify(created, null, 2));
+        console.log('🔍 Processing created object from effects:', JSON.stringify(created, null, 2));
         
-        if ('objectType' in created && typeof created.objectType === 'string' && 
-            (created.objectType.includes('::profile::Profile') || 
-             created.objectType.includes(`${this.packageId}::profile::Profile`))) {
-          console.log('Found Profile object in effects:', (created as any).objectId);
-          return (created as any).objectId;
-        }
-      }
-    }
-    
-    // Try to find any object with Profile in the type name
-    if (result.objectChanges) {
-      for (const change of result.objectChanges) {
-        if ('objectType' in change && typeof change.objectType === 'string') {
-          console.log('Checking object type:', change.objectType);
-          if (change.objectType.toLowerCase().includes('profile') || 
-              change.objectType.includes(this.packageId)) {
-            console.log('Found object with profile in type name:', change.objectId);
-            return change.objectId;
+        // Get object ID from reference
+        const ref = (created as any).reference || created;
+        const objectId = ref.objectId;
+        
+        console.log(`🔍 Found created object ID: ${objectId}`);
+        
+        // Try to get object details to check type
+        try {
+          console.log('🔍 Fetching object details for:', objectId);
+          // We'll need to fetch the object to get its type
+          // For now, return the first non-Cap object
+          // This is a heuristic but should work
+          const objectIdStr = String(objectId);
+          console.log('🔍 Assuming this is Profile object (first created):', objectIdStr);
+          
+          // Return the second created object (first is usually ProfileCap, second is Profile)
+          const allCreated = result.effects.created;
+          if (allCreated.length >= 2) {
+            const secondObject = allCreated[1];
+            const secondRef = (secondObject as any).reference || secondObject;
+            const secondId = secondRef.objectId;
+            console.log('🔍 ✅ Returning second created object (likely Profile):', secondId);
+            return String(secondId);
+          } else if (allCreated.length === 1) {
+            console.log('🔍 ✅ Only one object created, returning it:', objectIdStr);
+            return objectIdStr;
           }
+        } catch (error) {
+          console.error('🔍 Error checking object:', error);
         }
       }
+    } else {
+      console.log('🔍 ⚠️ No effects.created in result');
     }
     
-    // Try to find any created object (last resort)
-    if (result.objectChanges) {
-      for (const change of result.objectChanges) {
-        if ('type' in change && change.type === 'created' && 'objectId' in change) {
-          console.log('Found any created object as fallback:', change.objectId);
-          return change.objectId;
-        }
-      }
-    }
-    
-    console.error('No profile object found in result. Full result:', JSON.stringify(result, null, 2));
-    
-    // Last resort: return the first created object ID
-    if (result.objectChanges) {
-      for (const change of result.objectChanges) {
-        if ('type' in change && change.type === 'created' && 'objectId' in change) {
-          console.log('Using first created object as profile ID:', change.objectId);
-          return change.objectId;
-        }
-      }
-    }
-    
-    throw new Error('Profile ID not found in transaction result');
+    console.error('🔍 ❌ ERROR: No profile object found in result');
+    console.error('🔍 Result keys:', Object.keys(result));
+    console.error('🔍 Effects keys:', result.effects ? Object.keys(result.effects) : 'no effects');
+    throw new Error('Profile ID not found in transaction result. The transaction succeeded but the Profile object could not be located. Please check the console logs and transaction on Sui Explorer.');
   }
 
   private extractLinkId(result: SuiTransactionBlockResponse): string {
@@ -668,6 +836,7 @@ class ProfileService {
         token_count: 0,
         last_viewed_at: 0,
       },
+      xp: parseInt(fields.xp || '0'),
       is_verified: fields.is_verified || false,
       is_live: fields.is_live || false,
       created_at: fields.created_at || 0,

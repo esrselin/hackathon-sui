@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom'
 import { profileService } from '../services/profileService'
 import VipBar from '../components/VipBar'
 import VipRewards from '../components/VipRewards'
+import RewardBox from '../components/RewardBox'
 
 // Enhanced demo profile data
 const demoProfiles = {
@@ -213,6 +214,7 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState(demoProfiles['demo-1'])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [profileXP, setProfileXP] = useState(0)
   
   // VIP Bar stats
   const [vipStats, setVipStats] = useState({
@@ -296,6 +298,9 @@ export default function ProfilePage() {
             isLive: realProfile.is_live,
             lastActive: 'Just now'
           } as any)
+          
+          // Set XP
+          setProfileXP(realProfile.xp || 0)
         } else {
           setError('Profile not found')
         }
@@ -334,6 +339,30 @@ export default function ProfilePage() {
     await navigator.clipboard.writeText(window.location.href)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  const shareProfile = async () => {
+    const shareData = {
+      title: `${profile.name} - SuiNova Profile`,
+      text: profile.bio,
+      url: window.location.href
+    }
+
+    try {
+      // Use Web Share API if available (mobile/modern browsers)
+      if (navigator.share) {
+        await navigator.share(shareData)
+        console.log('✅ Profile shared successfully')
+      } else {
+        // Fallback: Copy to clipboard
+        await copyToClipboard()
+        console.log('✅ Link copied to clipboard (share API not available)')
+      }
+    } catch (error) {
+      console.error('❌ Error sharing profile:', error)
+      // Fallback: just copy the link
+      await copyToClipboard()
+    }
   }
 
   const handleLinkClick = (link: any) => {
@@ -452,7 +481,10 @@ export default function ProfilePage() {
                     <Copy className="w-4 h-4 group-hover:scale-110 transition-transform" />
                     <span>{copied ? 'Copied!' : 'Copy Link'}</span>
                   </button>
-                  <button className="btn-secondary flex items-center justify-center space-x-2 group text-sm py-2">
+                  <button 
+                    onClick={shareProfile}
+                    className="btn-secondary flex items-center justify-center space-x-2 group text-sm py-2"
+                  >
                     <Share2 className="w-4 h-4 group-hover:scale-110 transition-transform" />
                     <span>Share Profile</span>
                   </button>
@@ -505,6 +537,15 @@ export default function ProfilePage() {
                 totalXp={Math.floor(vipStats.views * 0.1) + Math.floor(vipStats.clicks * 0.5) + Math.floor(vipStats.followers * 2)}
               />
             </div>
+
+            {/* Reward Box - Only show for own profile */}
+            {objectId && !objectId.startsWith('demo-') && (
+              <RewardBox 
+                profileId={objectId}
+                currentXP={profileXP}
+                onXPUpdate={setProfileXP}
+              />
+            )}
 
             {/* Web3 Assets */}
             <div className="card p-4">
